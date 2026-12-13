@@ -1,9 +1,9 @@
-import * as store from './store.js?v=7';
-import { CONFIG } from './config.js?v=7';
+import * as store from './store.js?v=8';
+import { CONFIG } from './config.js?v=8';
 import {
   STAGES, PHASES, REGIONS, ROUND1, ROUND1_QUESTIONS, RSVP_QUESTIONS, DEFAULT_LOCATIONS, defaultDateWindows,
   TIERS, TIER_ORDER, tierOf, isVoter, FAKE_TAKES,
-} from './survey.js?v=7';
+} from './survey.js?v=8';
 
 const main = document.getElementById('main');
 const S = { trip: null, players: [], me: localStorage.getItem('golf.me') };
@@ -159,6 +159,7 @@ async function seedSandbox() {
 // ================================================================ chrome
 function renderChrome() {
   // Mode switch (Captain only)
+  document.body.classList.toggle('captain', C.realCap);
   $('#modebar').innerHTML = C.realCap ? `<div class="modes" role="tablist">
       ${['admin', 'member', 'demo'].map(m => `<button data-mode="${m}" class="${C.mode === m ? 'on' : ''}">${m[0].toUpperCase() + m.slice(1)}</button>`).join('')}</div>` : '';
   $$('[data-mode]').forEach(b => b.onclick = () => { localStorage.setItem('golf.mode', b.dataset.mode); route(); });

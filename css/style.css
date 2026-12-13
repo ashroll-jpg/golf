@@ -61,7 +61,9 @@ button, .btn, .tabbar, .appbar, .opt, .seg, .stage, .chip-btn, .who-btn, .tcard 
   border-bottom: .5px solid var(--line);
 }
 .appbar-in { max-width: 760px; margin: 0 auto; height: 52px; padding: 0 16px; display: flex; align-items: center; gap: 10px; }
-.mark { display: flex; align-items: center; gap: 8px; color: var(--ink); margin-right: auto; font: italic 22px/1 var(--serif); letter-spacing: -.01em; }
+.mark { display: flex; align-items: center; gap: 8px; color: var(--ink); margin-right: auto; min-width: 0; font: italic 21px/1 var(--serif); letter-spacing: -.01em; white-space: nowrap; }
+.mark span { overflow: hidden; text-overflow: ellipsis; }
+
 .mark img { width: 34px; height: 34px; border-radius: 9px; object-fit: cover; box-shadow: 0 0 0 1px var(--line); }
 .modes { display: flex; background: var(--fill); border-radius: 10px; padding: 2px; }
 .modes button { border: 0; background: none; font: 600 12.5px var(--font); color: var(--ink-2); padding: 6px 10px; border-radius: 8px; cursor: pointer; transition: all .2s var(--ease); }
@@ -393,4 +395,14 @@ textarea { resize: vertical; }
 /* four-choice rows (budget) wrap into a 2×2 grid on phones */
 @media (max-width: 520px) {
   .seg:has(> label:nth-child(4)) { display: grid; grid-template-columns: 1fr 1fr; }
+}
+
+/* Captain's mode switch gets its own row on phones so the title fits */
+@media (max-width: 520px) {
+  body.captain .appbar-in { flex-wrap: wrap; height: auto; padding-top: 8px; padding-bottom: 8px; row-gap: 8px; }
+  body.captain .mark { height: 36px; }
+  body.captain #modebar { order: 3; flex-basis: 100%; }
+  body.captain .modes { width: 100%; }
+  body.captain .modes button { flex: 1; padding: 7px 8px; font-size: 13px; }
+  body.captain .progress-sticky { top: calc(104px + var(--top)); }
 }
