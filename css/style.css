@@ -335,7 +335,7 @@ textarea { resize: vertical; }
 .tc-name { position: relative; margin-top: auto; text-align: center; }
 .tc-name b { display: block; font: 400 25px/1.05 var(--serif); }
 .tc-name span { font-size: 11.5px; opacity: .8; }
-.tc-foot { position: relative; display: flex; justify-content: space-between; margin-top: 8px; padding-top: 7px; border-top: 1px solid rgba(255,255,255,.2); font-size: 10.5px; font-weight: 600; opacity: .9; gap: 4px; }
+.tc-foot { position: relative; display: flex; justify-content: space-between; margin-top: 8px; padding: 7px 6px 3px; border-top: 1px solid rgba(255,255,255,.2); font-size: 10.5px; font-weight: 600; opacity: .9; gap: 4px; }
 .tc-foot span:last-child { font-style: italic; }
 .shine { position: absolute; inset: 0; pointer-events: none; background: linear-gradient(115deg, transparent 30%, rgba(255,255,255,.22) 45%, transparent 60%); background-size: 250% 100%; background-position: 120% 0; animation: shine 6s ease-in-out infinite; }
 @keyframes shine { 0%, 70% { background-position: 120% 0; } 100% { background-position: -120% 0; } }
