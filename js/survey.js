@@ -112,11 +112,11 @@ export const ROUND1 = [
   {
     section: 'When',
     questions: [
-      { id: 'dates', type: 'grid', rsvp: true, rowsFrom: 'dateWindows', cols: AVAIL, label: 'Which weekends work?', help: 'Mark each window. Trip length gets voted next, so a Thu–Sun window could become Fri–Sun.' },
+      { id: 'dates', type: 'grid', rsvp: true, rowsFrom: 'dateWindows', cols: AVAIL, label: 'Which weekends work?', help: 'Mark each window. Trip length gets voted next, so a Thu–Sun window could become Wed–Sun or Fri–Sun.' },
       { id: 'nights', type: 'multi', label: 'Which trip lengths work for you?', options: [
         { id: '2', label: '2 nights' }, { id: '3', label: '3 nights' }, { id: '4', label: '4 nights' }] },
       { id: 'depart', type: 'single', label: 'Leave on…', options: [
-        { id: 'thu', label: 'Thursday' }, { id: 'fri', label: 'Friday' }, { id: 'either', label: 'Either' }] },
+        { id: 'wed', label: 'Wednesday' }, { id: 'thu', label: 'Thursday' }, { id: 'fri', label: 'Friday' }, { id: 'either', label: 'Any of these' }] },
     ],
   },
   {
