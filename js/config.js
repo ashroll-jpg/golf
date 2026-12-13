@@ -5,9 +5,9 @@ export const CONFIG = {
   tripName: "B.O.A.T's Invitational",
   tripYear: 2027,
   firebase: {
-    apiKey: "",
-    authDomain: "",
-    projectId: "",
-    appId: "",
+    apiKey: "AIzaSyA_FcAHZRG4jhPbOEzFJhD792d06hxTt_8",
+    authDomain: "boats-invitational.firebaseapp.com",
+    projectId: "boats-invitational",
+    appId: "1:167919768975:web:16c24bddb925ad3ee4a7fa",
   },
 };
