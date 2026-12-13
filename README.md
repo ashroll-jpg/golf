@@ -1,0 +1,77 @@
+# ⛳ B.O.A.T's Invitational
+
+A small mobile-friendly site for planning the annual golf trip. It's plain HTML/CSS/JS with no build step. It's hosted on GitHub Pages and stores data in Firebase (Firestore + Google sign-in for the captains).
+
+## Phases
+
+| Phase | Status | What it does |
+|---|---|---|
+| 1. Planning | **Built** | Roster, two-round survey, results, Captain controls |
+| 2. Booking | Placeholder | Booking checklist, cost per person |
+| 3. Tracking | Placeholder | Itinerary, arrivals, pairings/teams, scoring & bets, trip history |
+
+## How Phase 1 flows
+
+```
+Warming up → Round 1: Big Survey → Picking finalists → Round 2: Finals vote → Captain deciding → Locked in → (Phase 2) Booking → (Phase 3) Trip time
+```
+
+1. **Warming up.** The Captain imports the roster, checks the date windows and location list, and sets a Round 1 deadline. Friends can preview the survey.
+2. **Round 1.** Everyone picks their name (no login) and fills out the full survey (`js/survey.js`):
+   - *Basics:* are you in, handicap
+   - *When:* availability for each Thu–Sun weekend in June–July 2027, acceptable trip lengths (2/3/4 nights), Thu vs Fri departure
+   - *Where:* interest in Midwest / Southeast / fly-to, pick from the starter list, nominate a spot, drive vs fly, max drive time
+   - *Money 🔒:* budget brackets for lodging, golf, travel, food & fun. **Private**: only the Captain and co-captains see individuals; everyone else sees anonymous totals
+   - *Golf:* rounds per day, course quality vs value, walk vs ride
+   - *Off the course:* house/resort/hotel, sleeping arrangements, extras, hot takes
+3. **Picking finalists.** The Captain closes Round 1. The Admin page ranks date windows (✅ = 2, 🤔 = 1) and locations (number of picks). The Captain checks 2–3 of each.
+4. **Round 2.** Everyone ranks the finalists (a date can be marked "can't make it") and says whether they're committed.
+5. **Locked in.** The Captain picks the winning dates and location, adds a note (e.g. "3 nights, leave Thursday"), and the home page shows it.
+
+The Admin page also shows who hasn't answered, with a copy-paste nudge message for the group chat.
+
+## Who can do what
+
+| | Friends | Co-captains (D, Gnome, Co) | Captain (Schro) |
+|---|---|---|---|
+| Answer surveys, see results | ✅ (pick your name) | ✅ | ✅ |
+| See individual budgets | ❌ (anonymous totals) | ✅ | ✅ |
+| Edit roster cards (fun fields) | ✅ honor system, logged | ✅ | ✅ everything |
+| Change stage, finalists, decision, roster | ❌ | ❌ | ✅ |
+
+Co-captains and the Captain sign in with Google on the 👑 Captain tab.
+
+## Roster privacy
+
+The repo is public, so the roster bios are **not** in the code. They live in Firestore. `private/roster.seed.json` (git-ignored) holds the starting roster and joke stats. Import it once from Admin → Roster → *Import roster JSON*. Use *Export roster JSON* to back it up.
+
+**Photos:** edit a card and set *Photo URL* to any image link, or add the file to the repo at `img/players/<id>.jpg` and set the URL to that path (ids: schro, gnome, co, d, ling, bo, estas, coach, jrob, loge, riles). Files in `img/` are public on GitHub.
+
+## Setup (one time, ~15 minutes)
+
+1. **Firebase project.** Go to [console.firebase.google.com](https://console.firebase.google.com), add a project (Analytics not needed).
+2. **Firestore.** Build → Firestore Database → Create database (production mode). Then open the *Rules* tab, paste in `firestore.rules`, and Publish.
+3. **Google sign-in.** Build → Authentication → Get started → Sign-in method → enable Google. Under Settings → Authorized domains, add `ashroll-jpg.github.io`.
+4. **Web app config.** Project settings → Your apps → Web (`</>`) → register. Copy `apiKey`, `authDomain`, `projectId` and `appId` into `js/config.js`. (These keys are meant to be public; the rules are what protect the data.)
+5. **GitHub Pages.** In the repo, go to Settings → Pages → Deploy from a branch → `main` / root. The site will be at `https://ashroll-jpg.github.io/golf/`.
+6. **Make yourself Captain.** Open the site → 👑 Captain → Sign in with Google. The page shows your UID. In Firestore, create collection `roles`, document ID = that UID, field `role` (string) = `captain`. Each co-captain does the same sign-in, and you add their UIDs with `role` = `cocaptain`.
+7. **Import the roster** (Admin → Roster), set the Round 1 deadline, click **Round 1**, and send the link to the group chat.
+
+Until step 4 is done, the site runs in **demo mode**: everything works, but data is saved only in your own browser. Good for clicking around.
+
+## Local preview
+
+```bash
+python3 -m http.server 8000
+```
+
+Then open http://localhost:8000.
+
+## Files
+
+- `index.html`, `css/style.css`: shell and styles
+- `js/survey.js`: **what we survey** (questions, stages, default dates/locations). Edit this file to change questions
+- `js/app.js`: pages (home, roster, survey, results, trip, admin)
+- `js/store.js`: data layer (Firestore or demo localStorage)
+- `js/config.js`: trip name and Firebase config
+- `firestore.rules`: database security rules
