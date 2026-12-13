@@ -13,7 +13,7 @@ A small mobile-friendly site for planning the annual golf trip. It's plain HTML/
 ## How Phase 1 flows
 
 ```
-Warming up → Round 1: Big Survey → Picking finalists → Round 2: Finals vote → Captain deciding → Locked in → (Phase 2) Booking → (Phase 3) Trip time
+Warming up → Round 1: Big Survey → Picking finalists → Round 2: Finals vote → Final call → Locked in → (Phase 2) Booking → (Phase 3) Trip time
 ```
 
 1. **Warming up.** The Captain imports the roster, checks the date windows and location list, and sets a Round 1 deadline. Friends can preview the survey.
@@ -39,6 +39,8 @@ The Admin page also shows who hasn't answered, with a copy-paste nudge message f
 | Voting Members | Estas, Ling, Riles, Jrob | Full vote | Everything except individual budgets | None |
 | Non-Voting Members | Bo, Coach, Loge, anyone added later | RSVP + dates only, never counted | Same as voting members | None |
 
+- **What the group sees:** the Captain shows as a co-captain on every public screen (roster, badges, picker, wording). Captain powers stay behind the Office tab.
+- **After Round 1:** the roster has just two groups, *Co-Captains* and *Members*. For everyone but the co-captains, voter counts, the non-voting RSVP panel and voter-only check-ins are hidden, so nobody can tell who was left out of the finals vote. Before and during Round 1, all tiers show.
 - **Tie-breaks:** every vote counts the same. Tied options are decided by the co-captains' votes, then the Captain's. Results show a "Tie" tag when this happens.
 - **Changing a tier:** the Captain edits a card's *Membership* in Captain → Roster & membership. Starting tiers live in `DEFAULT_TIERS` in `js/survey.js`.
 - **Card edits:** open to everyone (honor system), logged for the Captain to revert.

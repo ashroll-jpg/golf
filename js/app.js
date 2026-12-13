@@ -1,9 +1,9 @@
-import * as store from './store.js?v=8';
-import { CONFIG } from './config.js?v=8';
+import * as store from './store.js?v=9';
+import { CONFIG } from './config.js?v=9';
 import {
   STAGES, PHASES, REGIONS, ROUND1, ROUND1_QUESTIONS, RSVP_QUESTIONS, DEFAULT_LOCATIONS, defaultDateWindows,
   TIERS, TIER_ORDER, tierOf, isVoter, FAKE_TAKES,
-} from './survey.js?v=8';
+} from './survey.js?v=9';
 
 const main = document.getElementById('main');
 const S = { trip: null, players: [], me: localStorage.getItem('golf.me') };
@@ -25,7 +25,25 @@ const nameOf = id => byId(id)?.display || id;
 const me = () => byId(C.meId);
 const captainId = () => (S.players.find(p => tierOf(p) === 'captain') || {}).id || 'schro';
 const roundForStage = st => (['r1', 'r1_review'].includes(st) ? 1 : ['r2', 'r2_review'].includes(st) ? 2 : null);
-const sortPlayers = ps => ps.sort((a, b) => TIER_ORDER.indexOf(tierOf(a)) - TIER_ORDER.indexOf(tierOf(b)) || (a.order ?? 99) - (b.order ?? 99) || String(a.display).localeCompare(b.display));
+// Public face of membership. The Captain shows as a co-captain everywhere the group can see.
+// After Round 1 the roster is just Co-Captains and Members, so nobody can tell who was left out of the vote.
+const afterR1 = () => !['setup', 'r1'].includes(S.trip?.stage || 'setup');
+const PUBLIC_TIERS = {
+  cocaptain: { label: 'Co-Captain', plural: 'Co-Captains' },
+  voting:    { label: TIERS.voting.label, plural: TIERS.voting.plural },
+  nonvoting: { label: TIERS.nonvoting.label, plural: TIERS.nonvoting.plural },
+  member:    { label: 'Member', plural: 'Members' },
+};
+const publicTier = p => {
+  const t = tierOf(p);
+  if (t === 'captain' || t === 'cocaptain') return 'cocaptain';
+  return afterR1() ? 'member' : t;
+};
+const publicOrder = () => (afterR1() ? ['cocaptain', 'member'] : ['cocaptain', 'voting', 'nonvoting']);
+// Hide who can vote from regular members once Round 1 is behind us.
+const hideVoting = () => afterR1() && !C.crew;
+const PUB_RANK = { captain: 0, cocaptain: 0, voting: 1, nonvoting: 2 };
+const sortPlayers = ps => ps.sort((a, b) => PUB_RANK[tierOf(a)] - PUB_RANK[tierOf(b)] || String(a.display).localeCompare(b.display));
 
 const I = {
   home: '<path d="M3 10.2 12 3l9 7.2V20a1 1 0 0 1-1 1h-5.5v-6h-5v6H4a1 1 0 0 1-1-1z"/>',
@@ -83,7 +101,7 @@ function avatar(p, cls = '') {
   const img = p.photoUrl ? `<img src="${esc(p.photoUrl)}" alt="" onerror="this.remove()">` : '';
   return `<span class="av ${cls}" style="--h:${hue}"><span>${esc(initials)}</span>${img}</span>`;
 }
-const tierBadge = p => `<span class="badge t-${tierOf(p)}">${esc(TIERS[tierOf(p)].label)}</span>`;
+const tierBadge = p => `<span class="badge t-${publicTier(p)}">${esc(PUBLIC_TIERS[publicTier(p)].label)}</span>`;
 
 // ================================================================ data + roles
 const defaultTrip = () => ({
@@ -196,18 +214,18 @@ function renderChrome() {
   // Tab bar
   const showOffice = C.realCap || C.crew || store.currentUser();
   const tabs = [['', 'home', 'Home'], ['roster', 'cards', 'Roster'], ['survey', 'survey', 'Survey'], ['results', 'results', 'Results'], ['trip', 'trip', 'Trip']];
-  if (showOffice) tabs.push(['admin', 'crown', C.realCap ? 'Captain' : 'Office']);
+  if (showOffice) tabs.push(['admin', 'crown', 'Office']);
   const cur = location.hash.replace(/^#\/?/, '').split('?')[0];
   $('#tabbar').innerHTML = tabs.map(([h, ic, label]) => `<a href="#/${h}" class="${cur === h ? 'on' : ''}">${icon(ic)}<span>${label}</span></a>`).join('');
 }
 
 function pickMe(then) {
   const ps = active();
-  if (!ps.length) return toast('The roster is empty. The Captain needs to import it.');
+  if (!ps.length) return toast('The roster is empty. A co-captain needs to import it.');
   sheet(`<h2 class="sheet-title">Who are you?</h2><p class="sub">No password. Honor system. Don't be that guy.</p>
-    ${TIER_ORDER.map(t => {
-      const list = ps.filter(p => tierOf(p) === t);
-      return list.length ? `<div class="sec">${esc(TIERS[t].plural)}</div><div class="who-grid">${list.map(p => `<button class="who-btn" data-id="${esc(p.id)}">${avatar(p, 'md')}<span>${esc(p.display)}</span></button>`).join('')}</div>` : '';
+    ${publicOrder().map(t => {
+      const list = ps.filter(p => publicTier(p) === t);
+      return list.length ? `<div class="sec">${esc(PUBLIC_TIERS[t].plural)}</div><div class="who-grid">${list.map(p => `<button class="who-btn" data-id="${esc(p.id)}">${avatar(p, 'md')}<span>${esc(p.display)}</span></button>`).join('')}</div>` : '';
     }).join('')}`,
   (w, close) => $$('.who-btn', w).forEach(b => b.onclick = () => {
     S.me = b.dataset.id; localStorage.setItem('golf.me', S.me);
@@ -247,16 +265,16 @@ async function viewHome() {
 
     <section class="tiles">
       <div class="tile"><b>${active().length}</b><span>Invited</span></div>
-      <div class="tile"><b>${voters().length}</b><span>Voting</span></div>
-      <div class="tile"><b>${round ? `${vDone}<small>/${voters().length}</small>` : '–'}</b><span>${round ? 'Votes in' : 'No round open'}</span></div>
+      ${hideVoting() ? '' : `<div class="tile"><b>${voters().length}</b><span>Voting</span></div>`}
+      <div class="tile"><b>${round ? (hideVoting() ? (round === 1 ? done.size : vDone) : `${vDone}<small>/${voters().length}</small>`) : '–'}</b><span>${round ? (round === 1 ? 'Answers in' : 'Votes in') : 'No round open'}</span></div>
     </section>
 
-    ${round ? `<section class="panel">
+    ${round ? (hideVoting() ? publicCheckin(round, done) : `<section class="panel">
       <div class="panel-h"><h3>Round ${round} check-in</h3><span class="muted">${pct}%</span></div>
       <div class="prog"><span style="width:${pct}%"></span></div>
       <div class="faces">${voters().map(p => face(p, done.has(p.id))).join('')}</div>
       ${round === 1 && nonVoters().length ? `<div class="sec inset">Non-voting RSVPs</div><div class="faces">${nonVoters().map(p => face(p, done.has(p.id))).join('')}</div>` : ''}
-    </section>` : ''}
+    </section>`) : ''}
 
     <section class="panel">
       <div class="panel-h"><h3>Road to the first tee</h3></div>
@@ -264,9 +282,14 @@ async function viewHome() {
         <span class="node">${i < idx ? icon('check') : ''}</span><div><b>${esc(s.label)}</b>${i === idx ? `<span>${esc(s.blurb)}</span>` : ''}</div>
         ${s.phase !== (STAGES[i - 1]?.phase ?? 1) ? `<em>Phase ${s.phase}</em>` : ''}</li>`).join('')}</ol>
     </section>
-    ${!store.currentUser() ? `<p class="foot"><a href="#/admin">Captain login</a></p>` : ''}`;
+    ${!store.currentUser() ? `<p class="foot"><a href="#/admin">Co-captain login</a></p>` : ''}`;
 }
 
+// Check-in that doesn't reveal who votes: Round 1 shows everyone together, Round 2 just a count.
+const publicCheckin = (round, done) => round === 1
+  ? `<section class="panel"><div class="panel-h"><h3>Round 1 check-in</h3><span class="muted">${done.size} in</span></div>
+      <div class="faces">${active().map(p => face(p, done.has(p.id))).join('')}</div></section>`
+  : `<section class="panel"><div class="panel-h"><h3>Round 2 check-in</h3><span class="muted">${done.size} ${done.size === 1 ? 'vote' : 'votes'} in</span></div></section>`;
 const face = (p, ok) => `<div class="face ${ok ? 'ok' : ''}">${avatar(p, 'md')}${ok ? `<i>${icon('check')}</i>` : ''}<span>${esc(p.display)}</span></div>`;
 
 function decisionCard() {
@@ -283,11 +306,11 @@ async function viewRoster() {
   const status = Object.fromEntries(r1.map(r => [r.id, r.answers?.status]));
   const badge = { in: 'In', probably: 'Probably', longshot: 'Long shot', out: 'Out' };
   main.innerHTML = `
-    <header class="ph"><h1>Roster</h1><p class="sub">Tap a card to flip it. Edit your own; the Captain sees every edit.</p></header>
-    ${S.players.length ? '' : `<div class="empty">Nobody's here yet. The Captain imports the roster from the Captain tab.</div>`}
-    ${TIER_ORDER.map(t => {
-      const list = active().filter(p => tierOf(p) === t);
-      return list.length ? `<div class="sec">${esc(TIERS[t].plural)}${TIERS[t].votes ? '' : ' · RSVP only'}</div>
+    <header class="ph"><h1>Roster</h1><p class="sub">Tap a card to flip it. Edit your own; every edit is logged.</p></header>
+    ${S.players.length ? '' : `<div class="empty">Nobody's here yet. A co-captain imports it from the Office tab.</div>`}
+    ${publicOrder().map(t => {
+      const list = active().filter(p => publicTier(p) === t);
+      return list.length ? `<div class="sec">${esc(PUBLIC_TIERS[t].plural)}${t === 'nonvoting' ? ' · RSVP only' : ''}</div>
         <div class="cards">${list.map(p => cardHTML(p, badge[status[p.id]], status[p.id])).join('')}</div>` : '';
     }).join('')}`;
   $$('.tcard').forEach(c => c.addEventListener('click', e => { if (!e.target.closest('.edit-card')) c.classList.toggle('flipped'); }));
@@ -302,7 +325,7 @@ function cardHTML(p, statusLabel, statusId) {
   const stats = (p.stats || []).filter(s => s.label);
   return `<div class="tcard r-${esc(slug(p.rarity || 'common'))}" data-id="${esc(p.id)}"><div class="tcard-in">
     <div class="face-f">
-      <div class="tc-top"><span class="tc-role">${esc(p.role || TIERS[tierOf(p)].label)}</span><span class="hcp">${esc(p.handicap || '–')}<small>HCP</small></span></div>
+      <div class="tc-top"><span class="tc-role">${esc(p.role || PUBLIC_TIERS[publicTier(p)].label)}</span><span class="hcp">${esc(p.handicap || '–')}<small>HCP</small></span></div>
       ${avatar(p, 'card')}
       ${statusLabel ? `<span class="tc-status s-${statusId}">${esc(statusLabel)}</span>` : ''}
       <div class="tc-name"><b>${esc(p.display)}</b><span>${esc(p.first)} ${esc(p.last)}</span></div>
@@ -329,7 +352,7 @@ function editCardSheet(p, isNew = false) {
   while (stats.length < 5) stats.push({ label: '', value: '' });
   const f = (k, label, extra = '') => `<label class="field"><span>${label}</span><input name="${k}" value="${esc(p[k] ?? '')}" ${extra}></label>`;
   sheet(`<h2 class="sheet-title">${isNew ? 'Add a player' : `${esc(p.display)}'s card`}</h2>
-    ${!cap ? `<p class="sub">Editing as <b>${esc(me()?.display)}</b>. Every edit is logged for the Captain.</p>` : ''}
+    ${!cap ? `<p class="sub">Editing as <b>${esc(me()?.display)}</b>. Every edit is logged.</p>` : ''}
     <form class="form">
       ${cap ? `<div class="group">
         <label class="field"><span>Membership</span><select name="tier">${TIER_ORDER.map(t => `<option value="${t}" ${tierOf(p) === t ? 'selected' : ''}>${TIERS[t].label}</option>`).join('')}</select></label>
@@ -418,8 +441,8 @@ async function viewSurvey() {
   if (st === 'r1' || st === 'setup') return round1Form(st === 'setup', voter);
   if (st === 'r2') {
     if (!voter) {
-      main.innerHTML = `<header class="ph"><h1>Finals vote</h1></header><div class="empty"><p><b>${esc(me()?.display)}</b>, you're a non-voting member this year, so the finals are up to the voters.</p>
-        <p class="sub">You can still follow along on Results.</p><a class="btn" href="#/results">See results</a></div>`;
+      main.innerHTML = `<header class="ph"><h1>Finals vote</h1></header><div class="empty"><p><b>${esc(me()?.display)}</b>, you're all set for this round.</p>
+        <p class="sub">Follow along on Results.</p><a class="btn" href="#/results">See results</a></div>`;
       return;
     }
     return round2Form();
@@ -539,7 +562,7 @@ function rankItems(items, pts, responses) {
   });
   return rows;
 }
-const tieTag = t => t ? `<span class="tie">${{ co: 'Tie · co-captains decide', cap: 'Tie · Captain decides', even: 'Dead even' }[t]}</span>` : '';
+const tieTag = t => t ? `<span class="tie">${{ co: 'Tie · co-captains decide', cap: 'Tie · co-captains decide', even: 'Dead even' }[t]}</span>` : '';
 
 // ================================================================ RESULTS
 function bars(rows) {
@@ -611,7 +634,7 @@ async function budgetResult(q) {
 async function viewResults() {
   const late = ['r2', 'r2_review', 'locked', 'booking', 'tracking'].includes(S.trip.stage) && S.trip.finalists.dates.length;
   const tab = new URLSearchParams(location.hash.split('?')[1] || '').get('r') || (late ? '2' : '1');
-  const crewNote = C.crew ? `<span class="badge gold">${C.cap ? 'Captain' : 'Co-Captain'} view · all answers</span>` : '';
+  const crewNote = C.crew ? `<span class="badge gold">Co-Captain view · all answers</span>` : '';
   const head = n => `<header class="ph"><h1>Results</h1>
     <div class="segctl"><a href="#/results?r=1" class="${tab === '1' ? 'on' : ''}">Round 1</a><a href="#/results?r=2" class="${tab === '2' ? 'on' : ''}">Round 2</a></div>
     <p class="sub">${n} ${crewNote}</p></header>`;
@@ -627,14 +650,14 @@ async function viewResults() {
     parts.push(`<section class="panel"><h2 class="sec-title">${esc(s.section)}</h2>${qs.join('')}</section>`);
   }
   const statusLabel = { in: 'In', probably: 'Probably', longshot: 'Long shot', out: 'Out' };
-  const rsvp = nonVoters().length ? `<section class="panel"><h2 class="sec-title">Non-voting RSVPs</h2><p class="q-help">Shown for planning. Never counted in the vote.</p>
+  const rsvp = nonVoters().length && !hideVoting() ? `<section class="panel"><h2 class="sec-title">Non-voting RSVPs</h2><p class="q-help">Shown for planning. Never counted in the vote.</p>
     <div class="list">${nonVoters().map(p => {
       const r = nr.find(x => x.id === p.id);
       const ok = r ? S.trip.dateWindows.filter(w => r.answers?.dates?.[w.id] === 'yes').map(w => w.label.replace(/^Thu /, '').replace(/ – Sun.*$/, '')) : [];
       return `<div class="row">${avatar(p, 'sm')}<div class="grow"><b>${esc(p.display)}</b><span class="sub">${r ? (ok.length ? 'Works: ' + esc(ok.join(', ')) : 'No dates marked') : 'Hasn\'t RSVP\'d'}</span></div>
         <span class="badge ${r?.answers?.status === 'in' ? 'green' : ''}">${esc(statusLabel[r?.answers?.status] || '—')}</span></div>`;
     }).join('')}</div></section>` : '';
-  main.innerHTML = head(`${vr.length} of ${voters().length} voters have answered.`) + parts.join('') + rsvp;
+  main.innerHTML = head(hideVoting() ? `${all.length} ${all.length === 1 ? 'answer' : 'answers'} in.` : `${vr.length} of ${voters().length} voters have answered.`) + parts.join('') + rsvp;
 }
 
 async function results2(head) {
@@ -653,12 +676,12 @@ async function results2(head) {
   const commit = [['yes', 'Locked in'], ['depends', 'Depends which wins'], ['no', 'Probably out']].map(([id, label]) => {
     const names = responses.filter(r => r.commit === id).map(r => nameOf(r.id)); return { label, names, n: names.length };
   });
-  main.innerHTML = head(`${responses.length} of ${voters().length} voters have ranked. More points = more 1st-place votes.`) +
+  main.innerHTML = head(`${hideVoting() ? `${responses.length} ${responses.length === 1 ? 'ballot' : 'ballots'} in.` : `${responses.length} of ${voters().length} voters have ranked.`} More points = more 1st-place votes.`) +
     (!dates.length && !locations.length ? `<div class="empty">Round 2 finalists haven't been picked yet.</div>` : `
     <section class="panel"><h2 class="sec-title">Dates</h2>${bars(ds)}${ds.filter(d => d.cant.length).map(d => `<p class="bar-names">Can't make ${esc(d.label)}: ${d.cant.map(esc).join(', ')}</p>`).join('')}</section>
     <section class="panel"><h2 class="sec-title">Location</h2>${bars(ls)}</section>
     <section class="panel"><h2 class="sec-title">Commitment</h2>${bars(commit)}</section>
-    <p class="foot">Ties go to the co-captains' votes, then the Captain's.</p>`);
+    <p class="foot">Ties go to the co-captains' votes.</p>`);
 }
 
 // ================================================================ TRIP (phase 2/3)
@@ -666,7 +689,7 @@ async function viewTrip() {
   const st = stageOf(S.trip.stage);
   main.innerHTML = `<header class="ph"><h1>The Trip</h1><p class="sub">Your reference page once it's booked.</p></header>
     ${S.trip.decision ? decisionCard() : `<div class="empty">Dates and location aren't locked yet. We're in <b>${esc(st.label)}</b>.</div>`}
-    ${S.trip.notes ? `<section class="panel"><h2 class="sec-title">From the Captain</h2><div class="notes">${esc(S.trip.notes)}</div></section>` : ''}
+    ${S.trip.notes ? `<section class="panel"><h2 class="sec-title">From the co-captains</h2><div class="notes">${esc(S.trip.notes)}</div></section>` : ''}
     <section class="panel soon"><div class="panel-h"><h3>Phase 2 · Booking</h3><span class="badge">Soon</span></div>
       <ul class="bul"><li>Booking checklist: lodging, tee times, carts, dinners</li><li>Cost per person for each item</li></ul></section>
     <section class="panel soon"><div class="panel-h"><h3>Phase 3 · On the trip</h3><span class="badge">Soon</span></div>
@@ -676,13 +699,13 @@ async function viewTrip() {
 // ================================================================ ADMIN
 async function viewAdmin() {
   if (!store.currentUser()) {
-    main.innerHTML = `<header class="ph"><h1>Captain login</h1><p class="sub">Captains only. Everyone else: go hit the range (Gnome).</p></header>
+    main.innerHTML = `<header class="ph"><h1>Co-captain login</h1><p class="sub">Co-captains only. Everyone else: go hit the range (Gnome).</p></header>
       <section class="panel login">
       ${store.mode === 'local'
         ? `<div class="note">Local mode: Firebase isn't connected, so sign-in is simulated.</div>
            <button class="btn block" id="in-cap">Sign in as Captain</button><button class="btn tint block" id="in-co">Sign in as Co-Captain</button>`
         : `<form id="login" class="form">
-             <label class="field"><span>Name</span><input name="name" placeholder="Schro" autocomplete="username" autocapitalize="none" required></label>
+             <label class="field"><span>Name</span><input name="name" placeholder="Your name" autocomplete="username" autocapitalize="none" required></label>
              <label class="field"><span>Password</span><input name="pw" type="password" autocomplete="current-password" required></label>
              <button class="btn block" type="submit">Sign in</button></form>`}</section>`;
     if (store.mode === 'local') {
