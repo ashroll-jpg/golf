@@ -1,0 +1,51 @@
+rules_version = '2';
+// Paste into Firebase console → Firestore Database → Rules, then Publish.
+// Friends don't log in (honor system). Only the Captain and co-captains sign in with Google.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function roleOf() {
+      return request.auth != null && exists(/databases/$(database)/documents/roles/$(request.auth.uid))
+        ? get(/databases/$(database)/documents/roles/$(request.auth.uid)).data.role : null;
+    }
+    function isCaptain() { return roleOf() == 'captain'; }
+    function isCrew() { return roleOf() in ['captain', 'cocaptain']; }
+
+    // Roles are created by hand in the console. Signed-in users may read only their own.
+    match /roles/{uid} {
+      allow read: if request.auth != null && request.auth.uid == uid;
+      allow write: if false;
+    }
+
+    match /trip/state {
+      allow read: if true;
+      allow write: if isCaptain();
+    }
+    match /trip/budgetSummary {
+      allow read: if true;
+      allow write: if isCrew();
+    }
+
+    // Roster cards: anyone can edit the fun fields (honor system, logged in /edits); Captain edits everything.
+    match /players/{id} {
+      allow read: if true;
+      allow create, delete: if isCaptain();
+      allow update: if isCaptain()
+        || request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['role', 'handicap', 'bio', 'hotTake', 'walkup', 'photoUrl', 'stats']);
+    }
+    match /edits/{id} {
+      allow create: if true;
+      allow read, update, delete: if isCaptain();
+    }
+
+    // Survey answers: public, honor system.
+    match /responses_r1/{player} { allow read, write: if true; }
+    match /responses_r2/{player} { allow read, write: if true; }
+
+    // Budgets: anyone can submit; only Captain + co-captains can read.
+    match /budgets/{player} {
+      allow create, update: if true;
+      allow read, delete: if isCrew();
+    }
+  }
+}
