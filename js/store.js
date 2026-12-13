@@ -1,4 +1,4 @@
-// Data layer. Uses Firebase (Firestore + Google sign-in) when configured,
+// Data layer. Uses Firebase (Firestore + name/password sign-in for captains) when configured,
 // otherwise a localStorage "demo mode" so the app can be previewed with no setup.
 //
 // Collections
