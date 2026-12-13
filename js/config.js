@@ -4,6 +4,8 @@
 export const CONFIG = {
   tripName: "BOATs Invitational",
   tripYear: 2027,
+  // Player IDs with a portrait committed at img/players/<id>.jpg (used when a card has no photo link).
+  playerPhotos: ["schro"],
   firebase: {
     apiKey: "AIzaSyA_FcAHZRG4jhPbOEzFJhD792d06hxTt_8",
     authDomain: "boats-invitational.firebaseapp.com",

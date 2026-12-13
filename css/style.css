@@ -407,3 +407,16 @@ textarea { resize: vertical; }
   body.captain .modes button { flex: 1; padding: 7px 8px; font-size: 13px; }
   body.captain .progress-sticky { top: calc(104px + var(--top)); }
 }
+
+/* Portrait cards: the photo fills the front, with the name over a dark fade. */
+.av img { object-position: 50% 18%; }
+.tc-photo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 15%; }
+.face-f.has-photo::after { content: ''; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(180deg, rgba(0,0,0,.35) 0%, rgba(0,0,0,0) 22%, rgba(0,0,0,0) 52%, rgba(10,14,22,.82) 88%); }
+.face-f.has-photo > .av.card { display: none; }
+.face-f.has-photo > :not(.tc-photo):not(.shine) { z-index: 1; }
+.face-f.has-photo::before { z-index: 2; border-color: rgba(255,255,255,.4); }
+.face-f.has-photo .tc-status { order: 2; margin: 0 0 6px; }
+.face-f.has-photo .tc-name { order: 3; margin-top: 0; text-shadow: 0 2px 10px rgba(0,0,0,.5); }
+.face-f.has-photo .tc-foot { order: 4; }
+.face-f.has-photo .tc-top { order: 1; margin-bottom: auto; }
