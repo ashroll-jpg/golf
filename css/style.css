@@ -214,3 +214,5 @@ input:focus, textarea:focus, select:focus { outline: none; border-color: var(--f
   .tc-stats th, .tc-stats td { font-size: .66rem; }
   .tc-report p { font-size: .7rem; }
 }
+.login { max-width: 320px; margin: 10px auto 0; text-align: left; }
+.login .btn { width: 100%; }
