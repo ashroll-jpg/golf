@@ -11,6 +11,11 @@ service cloud.firestore {
     function isCaptain() { return hasRole() && myRole() == 'captain'; }
     function isCrew() { return hasRole() && (myRole() == 'captain' || myRole() == 'cocaptain'); }
 
+    function incoming() { return request.resource.data; }
+    function shortText(key, n) {
+      return !(key in incoming()) || (incoming()[key] is string && incoming()[key].size() <= n);
+    }
+
     match /roles/{uid} {
       allow read: if request.auth != null && request.auth.uid == uid;
       allow write: if false;
@@ -29,19 +34,33 @@ service cloud.firestore {
       allow read: if true;
       allow create, delete: if isCaptain();
       allow update: if isCaptain()
-        || request.resource.data.diff(resource.data).affectedKeys()
-             .hasOnly(['role', 'handicap', 'bio', 'hotTake', 'walkup', 'photoUrl', 'stats']);
+        || (incoming().diff(resource.data).affectedKeys()
+              .hasOnly(['role', 'handicap', 'bio', 'hotTake', 'walkup', 'photoUrl', 'stats'])
+            && shortText('role', 60) && shortText('handicap', 80) && shortText('bio', 600)
+            && shortText('hotTake', 200) && shortText('walkup', 120) && shortText('photoUrl', 500)
+            && (!('stats' in incoming()) || (incoming().stats is list && incoming().stats.size() <= 8)));
     }
     match /edits/{id} {
-      allow create: if true;
+      allow create: if incoming().keys().hasOnly(['playerId', 'before', 'after', 'editor', 'at']);
       allow read, update, delete: if isCaptain();
     }
 
-    match /responses_r1/{player} { allow read, write: if true; }
-    match /responses_r2/{player} { allow read, write: if true; }
+    match /responses_r1/{player} {
+      allow read: if true;
+      allow create, update: if incoming().keys().hasOnly(['answers', 'updatedAt'])
+        && incoming().answers is map && incoming().answers.size() <= 40;
+      allow delete: if isCaptain();
+    }
+    match /responses_r2/{player} {
+      allow read: if true;
+      allow create, update: if incoming().keys().hasOnly(['dates', 'locations', 'commit', 'updatedAt'])
+        && incoming().get('dates', {}).size() <= 12 && incoming().get('locations', {}).size() <= 12;
+      allow delete: if isCaptain();
+    }
 
     match /budgets/{player} {
-      allow create, update: if true;
+      allow create, update: if incoming().keys().hasOnly(['budget', 'email', 'updatedAt'])
+        && shortText('email', 120);
       allow read, delete: if isCrew();
     }
   }

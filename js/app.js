@@ -1,9 +1,9 @@
-import * as store from './store.js?v=22';
-import { CONFIG } from './config.js?v=22';
+import * as store from './store.js?v=23';
+import { CONFIG } from './config.js?v=23';
 import {
   STAGES, PHASES, REGIONS, ROUND1, ROUND1_QUESTIONS, RSVP_QUESTIONS, DEFAULT_LOCATIONS, defaultDateWindows,
   TIERS, TIER_ORDER, tierOf, isVoter, FAKE_TAKES,
-} from './survey.js?v=22';
+} from './survey.js?v=23';
 
 const main = document.getElementById('main');
 const S = { trip: null, players: [], me: localStorage.getItem('golf.me') };
@@ -99,7 +99,7 @@ function avatar(p, cls = '') {
   if (!p) return '';
   const initials = (p.display || '?').slice(0, 2).toUpperCase();
   const hue = [...(p.id || '')].reduce((a, c) => a + c.charCodeAt(0), 0) % 360;
-  const img = photoOf(p) ? `<img src="${esc(photoOf(p))}" alt="" onerror="this.remove()">` : '';
+  const img = photoOf(p) ? `<img src="${esc(photoOf(p))}" alt="" loading="lazy" decoding="async" onerror="this.remove()">` : '';
   return `<span class="av ${cls}" style="--h:${hue}"><span>${esc(initials)}</span>${img}</span>`;
 }
 const tierBadge = p => `<span class="badge t-${publicTier(p)}">${esc(PUBLIC_TIERS[publicTier(p)].label)}</span>`;
@@ -384,7 +384,7 @@ function cardHTML(p, statusLabel, statusId) {
   const photo = photoOf(p);
   return `<div class="tcard r-${esc(slug(p.rarity || 'common'))}" data-id="${esc(p.id)}"><div class="tcard-in">
     <div class="face-f${photo ? ' has-photo' : ''}">
-      ${photo ? `<img class="tc-photo" src="${esc(photo)}" alt="" loading="lazy" onerror="this.parentNode.classList.remove('has-photo');this.remove()">` : ''}
+      ${photo ? `<img class="tc-photo" src="${esc(photo)}" alt="" loading="lazy" decoding="async" onerror="this.parentNode.classList.remove('has-photo');this.remove()">` : ''}
       <div class="tc-top"><span class="tc-role">${esc(p.role || PUBLIC_TIERS[publicTier(p)].label)}</span><span class="hcp">${esc(p.handicap || '–')}<small>HCP</small></span></div>
       ${avatar(p, 'card')}
       ${statusLabel ? `<span class="tc-status s-${statusId}">${esc(statusLabel)}</span>` : ''}
