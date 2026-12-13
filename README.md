@@ -1,4 +1,4 @@
-# ⛳ B.O.A.T's Invitational
+# ⛳ BOATs Invitational
 
 A small mobile-friendly site for planning the annual golf trip. It's plain HTML/CSS/JS with no build step. It's hosted on GitHub Pages and stores data in Firebase (Firestore, plus name + password sign-in for the captains).
 
