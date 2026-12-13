@@ -33,11 +33,11 @@ export const isVoter = p => TIERS[tierOf(p)].votes;
 // if still tied, the Captain's vote decides.
 
 export const STAGES = [
-  { id: 'setup',     phase: 1, label: 'Warming up',             blurb: 'The Captain is setting up the survey. Stretch those hammies.' },
+  { id: 'setup',     phase: 1, label: 'Warming up',             blurb: 'The co-captains are setting up the survey. Stretch those hammies.' },
   { id: 'r1',        phase: 1, label: 'Round 1: The Big Survey', blurb: 'Everyone fills out the full survey: dates, budget, where, how much golf.' },
-  { id: 'r1_review', phase: 1, label: 'Picking finalists',      blurb: 'Round 1 is closed. The Captain is narrowing it to 2–3 date and location finalists.' },
+  { id: 'r1_review', phase: 1, label: 'Picking finalists',      blurb: 'Round 1 is closed. The co-captains are narrowing it to 2–3 date and location finalists.' },
   { id: 'r2',        phase: 1, label: 'Round 2: Finals vote',   blurb: 'Rank the finalist dates and locations.' },
-  { id: 'r2_review', phase: 1, label: 'Captain deciding',       blurb: 'Votes are in. The Captain is making the call.' },
+  { id: 'r2_review', phase: 1, label: 'Final call',             blurb: 'Votes are in. The co-captains are making the call.' },
   { id: 'locked',    phase: 1, label: 'Locked in',              blurb: 'Dates and location are set. Booking opens soon.' },
   { id: 'booking',   phase: 2, label: 'Booking',                blurb: 'Lodging, tee times and travel are getting booked.' },
   { id: 'tracking',  phase: 3, label: 'Trip time',              blurb: 'All the details in one place.' },
@@ -134,7 +134,7 @@ export const ROUND1 = [
   },
   {
     section: 'Money 🔒',
-    note: 'Only the Captain and co-captains see individual budgets. Everyone else sees anonymous totals.',
+    note: 'Only the co-captains see individual budgets. Everyone else sees anonymous totals.',
     questions: [
       { id: 'budget', type: 'grid', private: true, label: 'What are you comfortable spending, per person, for the whole trip?', rows: [
         { id: 'lodging', label: '🏠 Lodging', cols: [

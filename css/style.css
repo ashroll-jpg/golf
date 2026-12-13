@@ -3,7 +3,7 @@
    ============================================================ */
 :root {
   /* Vintage country-club palette, pulled from the BOATs logo */
-  --bg: #f5ead4;          /* paper */
+  --bg: #faf3e6;          /* paper */
   --paper: #fcf1de;       /* logo background */
   --surface: #fffaf1;
   --ink: #1b2b45;         /* wordmark navy */
@@ -141,7 +141,8 @@ main { max-width: 760px; margin: 0 auto; padding: 8px 16px 24px; animation: fade
 .badge.gold { background: var(--gold-soft); color: var(--gold); }
 .badge.green { background: var(--green-soft); color: var(--green); }
 .badge.t-captain { background: var(--gold-soft); color: var(--gold); }
-.badge.t-cocaptain { background: #e8effc; color: #2b5cc4; }
+.badge.t-cocaptain { background: var(--gold-soft); color: var(--gold); }
+.badge.t-member { background: var(--fill); color: var(--ink); }
 .badge.t-voting { background: var(--green-soft); color: var(--green); }
 .tie { display: inline-block; font-size: 11px; font-weight: 600; color: #6d4fc2; background: #f0ebfd; padding: 2px 7px; border-radius: 99px; margin-left: 4px; white-space: nowrap; }
 
@@ -172,7 +173,7 @@ main { max-width: 760px; margin: 0 auto; padding: 8px 16px 24px; animation: fade
 .hero-dl b { color: var(--ink); }
 .hero .btn { display: flex; width: 100%; max-width: 340px; margin: 16px auto 0; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
-.tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 12px 0; }
+.tiles { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 10px; margin: 12px 0; }
 .tile { background: var(--surface); border-radius: 20px; padding: 14px; box-shadow: var(--shadow); }
 .tile b { display: block; font: 400 32px/1.1 var(--serif); }
 .tile b small { font-size: 16px; color: var(--ink-3); font-weight: 700; }
@@ -224,7 +225,7 @@ textarea { resize: vertical; }
 @media (max-width: 520px) { .two:not(.tight) { grid-template-columns: 1fr; } }
 .group { background: var(--surface); border-radius: var(--r-md); padding: 14px 14px 2px; margin-bottom: 12px; }
 .progress-sticky { position: sticky; top: calc(52px + var(--top)); z-index: 5; display: flex; align-items: center; gap: 10px; padding: 10px 4px; margin: 0 -4px 6px;
-  background: linear-gradient(var(--bg) 70%, rgba(245,234,212,0)); }
+  background: linear-gradient(var(--bg) 70%, rgba(250,243,230,0)); }
 .progress-sticky .prog { flex: 1; height: 6px; }
 .progress-sticky #fill-n { font-size: 12.5px; font-weight: 700; color: var(--ink-2); font-variant-numeric: tabular-nums; }
 .pill-dl { display: inline-flex; align-items: center; gap: 6px; margin-top: 12px; font-size: 13.5px; color: var(--ink-2); background: var(--surface); box-shadow: var(--shadow); padding: 7px 12px; border-radius: 99px; }
@@ -376,7 +377,7 @@ textarea { resize: vertical; }
 .sheet-title { font: 400 28px/1.1 var(--serif); margin-bottom: 4px; }
 .sheet > .sub { margin-bottom: 12px; }
 .sheet .sec:first-of-type { margin-top: 14px; }
-.sheet-actions { position: sticky; bottom: calc(-20px - var(--bottom)); display: flex; gap: 10px; padding: 12px 0 calc(4px + var(--bottom)); background: linear-gradient(rgba(245,234,212,0), var(--bg) 30%); }
+.sheet-actions { position: sticky; bottom: calc(-20px - var(--bottom)); display: flex; gap: 10px; padding: 12px 0 calc(4px + var(--bottom)); background: linear-gradient(rgba(250,243,230,0), var(--bg) 30%); }
 .sheet-actions .btn { flex: 1; }
 .who-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; }
 .who-btn { display: flex; flex-direction: column; align-items: center; gap: 6px; border: 0; background: var(--surface); border-radius: 18px; padding: 14px 6px 12px; cursor: pointer; font: 600 14px var(--font); color: var(--ink); box-shadow: var(--shadow); }
