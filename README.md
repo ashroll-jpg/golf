@@ -45,7 +45,7 @@ Co-captains and the Captain sign in with Google on the 👑 Captain tab.
 
 The repo is public, so the roster bios are **not** in the code. They live in Firestore. `private/roster.seed.json` (git-ignored) holds the starting roster and joke stats. Import it once from Admin → Roster → *Import roster JSON*. Use *Export roster JSON* to back it up.
 
-**Photos:** either put a photo URL on each card, or add `img/players/<id>.jpg` (ids: schro, gnome, co, d, ling, bo, estas, coach, jrob, loge, riles). Files in `img/` are public on GitHub.
+**Photos:** edit a card and set *Photo URL* to any image link, or add the file to the repo at `img/players/<id>.jpg` and set the URL to that path (ids: schro, gnome, co, d, ling, bo, estas, coach, jrob, loge, riles). Files in `img/` are public on GitHub.
 
 ## Setup (one time, ~15 minutes)
 

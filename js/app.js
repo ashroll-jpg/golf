@@ -59,8 +59,8 @@ setInterval(() => $$('[data-deadline]').forEach(el => { el.textContent = countdo
 function avatar(p, cls = '') {
   const initials = (p.display || '?').slice(0, 2).toUpperCase();
   const hue = [...(p.id || '')].reduce((a, c) => a + c.charCodeAt(0), 0) % 360;
-  const src = p.photoUrl || `img/players/${p.id}.jpg`;
-  return `<div class="avatar ${cls}" style="--hue:${hue}"><span>${esc(initials)}</span><img src="${esc(src)}" alt="" onerror="this.remove()"></div>`;
+  const img = p.photoUrl ? `<img src="${esc(p.photoUrl)}" alt="" onerror="this.remove()">` : '';
+  return `<div class="avatar ${cls}" style="--hue:${hue}"><span>${esc(initials)}</span>${img}</div>`;
 }
 
 // ---------------------------------------------------------------- data load
@@ -199,7 +199,7 @@ function editCardModal(p, isNew = false) {
       <label class="field"><span>Scouting report</span><textarea name="bio" rows="3">${esc(p.bio || '')}</textarea></label>
       ${f('hotTake', 'Signature quote')}
       ${f('walkup', 'Walk-up song')}
-      ${f('photoUrl', 'Photo URL (optional)')}
+      ${f('photoUrl', 'Photo URL or path, e.g. img/players/co.jpg')}
       <div class="field"><span>Stats</span>${stats.map((s, i) => `<div class="stat-row"><input name="sl${i}" placeholder="Stat" value="${esc(s.label)}"><input name="sv${i}" placeholder="Value" value="${esc(s.value)}"></div>`).join('')}</div>
       <div class="actions"><button class="btn" type="submit">Save card</button></div>
     </form>`, (w, close) => {
