@@ -1,9 +1,9 @@
-import * as store from './store.js?v=21';
-import { CONFIG } from './config.js?v=21';
+import * as store from './store.js?v=22';
+import { CONFIG } from './config.js?v=22';
 import {
   STAGES, PHASES, REGIONS, ROUND1, ROUND1_QUESTIONS, RSVP_QUESTIONS, DEFAULT_LOCATIONS, defaultDateWindows,
   TIERS, TIER_ORDER, tierOf, isVoter, FAKE_TAKES,
-} from './survey.js?v=21';
+} from './survey.js?v=22';
 
 const main = document.getElementById('main');
 const S = { trip: null, players: [], me: localStorage.getItem('golf.me') };
@@ -139,6 +139,7 @@ function fakeAnswer(q) {
   if (q.type === 'single') return pick(optionsOf(q)).id;
   if (q.type === 'multi') { const o = optionsOf(q); return o.filter(() => Math.random() < 2.2 / o.length).map(x => x.id); }
   if (q.type === 'grid') return Object.fromEntries(rowsOf(q).map(r => [r.id, pick(r.cols || q.cols).id]));
+  if (q.type === 'email') return `${pick(['golfguy', 'birdie', 'shank', 'mulligan'])}${Math.floor(Math.random() * 90 + 10)}@example.com`;
   if (q.type === 'text') return q.id === 'hotTake' ? pick(FAKE_TAKES) : q.id === 'handicap' ? String(5 + Math.floor(Math.random() * 25)) : '';
   return null;
 }
@@ -154,7 +155,7 @@ async function fakeRound(round, share = 1) {
       const pub = {}, priv = {};
       qs.forEach(q => ((q.private ? priv : pub)[q.id] = all[q.id]));
       await store.saveResponse(1, p.id, { answers: pub });
-      if (isVoter(p)) await store.saveBudget(p.id, priv);
+      await store.saveBudget(p.id, priv);
     } else {
       const { dates, locations } = finalists();
       const shuffle = a => a.map(x => [Math.random(), x]).sort((a, b) => a[0] - b[0]).map(x => x[1]);
@@ -471,6 +472,7 @@ function qHTML(q, val) {
   }
   if (q.type === 'grid') body = rowsOf(q).map(r => `<div class="grid-row"><div class="grid-label">${esc(r.label)}</div>
       <div class="seg">${(r.cols || q.cols).map(c => `<label><input type="radio" name="${esc(`${q.id}.${r.id}`)}" value="${esc(c.id)}" ${val?.[r.id] === c.id ? 'checked' : ''}><span>${esc(c.label)}</span></label>`).join('')}</div></div>`).join('');
+  if (q.type === 'email') body = `<input type="email" name="${q.id}" value="${esc(val || '')}" placeholder="${esc(q.placeholder || '')}" inputmode="email" autocomplete="email" autocapitalize="none" spellcheck="false">`;
   if (q.type === 'text') body = q.long
     ? `<textarea name="${q.id}" rows="3" placeholder="${esc(q.placeholder || 'Say your piece')}">${esc(val || '')}</textarea>`
     : `<input name="${q.id}" value="${esc(val || '')}" placeholder="${esc(q.placeholder || '')}">`;
@@ -482,11 +484,12 @@ function readAnswers(form, questions) {
   for (const q of questions) {
     if (q.type === 'single') out[q.id] = fd.get(q.id) || null;
     if (q.type === 'multi') out[q.id] = fd.getAll(q.id);
-    if (q.type === 'text') out[q.id] = (fd.get(q.id) || '').trim();
+    if (q.type === 'text' || q.type === 'email') out[q.id] = (fd.get(q.id) || '').trim();
     if (q.type === 'grid') out[q.id] = Object.fromEntries(rowsOf(q).map(r => [r.id, fd.get(`${q.id}.${r.id}`)]).filter(([, v]) => v));
   }
   return out;
 }
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const answered = v => Array.isArray(v) ? v.length > 0 : v && typeof v === 'object' ? Object.keys(v).length > 0 : !!v;
 
 async function viewSurvey() {
@@ -524,7 +527,7 @@ async function round1Form(preview, voter) {
       ${resp ? `<div class="note ok">${icon('check')}You've answered. Saving again overwrites your answers.</div>` : ''}
     </header>
     <div class="progress-sticky"><div class="prog"><span id="fill"></span></div><span id="fill-n"></span></div>
-    <form id="r1">
+    <form id="r1" novalidate>
       ${sections.map(s => `<section class="panel form-sec"><h2 class="sec-title">${esc(s.section)}</h2>${s.note ? `<p class="q-help">${esc(s.note)}</p>` : ''}
         ${s.questions.map(q => qHTML(q, answers[q.id])).join('')}</section>`).join('')}
       <div class="submit-bar"><button class="btn block" type="submit" ${preview ? 'disabled' : ''}>${resp ? 'Update answers' : voter ? 'Submit' : 'Send RSVP'}</button></div>
@@ -542,14 +545,16 @@ async function round1Form(preview, voter) {
     const all = readAnswers(form, qs);
     const missing = qs.filter(q => q.required && !all[q.id]);
     if (missing.length) { toast('Missing: ' + missing.map(q => q.label).join(', ')); $(`[data-q="${missing[0].id}"]`).scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
+    const badEmail = qs.find(q => q.type === 'email' && all[q.id] && !EMAIL_RE.test(all[q.id]));
+    if (badEmail) { toast('That email doesn\'t look right.'); $(`[data-q="${badEmail.id}"]`).scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
     const pub = {}, priv = {};
     qs.forEach(q => ((q.private ? priv : pub)[q.id] = all[q.id]));
     const btn = $('button[type=submit]', form); btn.disabled = true;
     try {
       await store.saveResponse(1, C.meId, { answers: pub });
+      await store.saveBudget(C.meId, priv);
+      if (!store.inSandbox()) localStorage.setItem('golf.private.' + C.meId, JSON.stringify(priv));
       if (voter) {
-        await store.saveBudget(C.meId, priv);
-        if (!store.inSandbox()) localStorage.setItem('golf.private.' + C.meId, JSON.stringify(priv));
         if (pub.handicap && pub.handicap !== String(me()?.handicap ?? '')) await store.savePlayer(C.meId, { handicap: pub.handicap });
       }
       toast(voter ? 'Saved. You absolute legend.' : 'RSVP sent.');
@@ -674,6 +679,16 @@ function questionResult(q, responses) {
   return `<div class="qres"><h4>${esc(q.label)}</h4>${body}</div>`;
 }
 
+// Emails: co-captains only, everyone invited (voters and RSVPs), with a copy-all button.
+async function emailResult(q) {
+  const byPlayer = Object.fromEntries((await store.listBudgets()).map(b => [b.id, b[q.id]]));
+  const rows = active().map(p => ({ p, email: byPlayer[p.id] || '' }));
+  const list = rows.filter(r => r.email).map(r => r.email);
+  return `<div class="qres"><h4>Emails <span class="badge gold">${icon('lock')}Co-captains only</span></h4>
+    <div class="list">${rows.map(({ p, email }) => `<div class="row">${avatar(p, 'sm')}<div class="grow"><b>${esc(p.display)}</b><span class="sub">${email ? `<a href="mailto:${esc(email)}">${esc(email)}</a>` : 'Not in yet'}</span></div></div>`).join('')}</div>
+    ${list.length ? `<button class="btn tint sm copy-emails" data-emails="${esc(list.join(', '))}">Copy all ${list.length}</button>` : ''}</div>`;
+}
+
 async function budgetResult(q) {
   if (C.crew) {
     const budgets = (await store.listBudgets()).filter(b => isVoter(byId(b.id)));
@@ -705,7 +720,10 @@ async function viewResults() {
   const parts = [];
   for (const s of ROUND1) {
     const qs = [];
-    for (const q of s.questions) qs.push(q.private ? await budgetResult(q) : questionResult(q, vr));
+    for (const q of s.questions) {
+      if (q.type === 'email') { if (C.crew) qs.push(await emailResult(q)); continue; }
+      qs.push(q.private ? await budgetResult(q) : questionResult(q, vr));
+    }
     parts.push(`<section class="panel"><h2 class="sec-title">${esc(s.section)}</h2>${qs.join('')}</section>`);
   }
   const statusLabel = { in: 'In', probably: 'Probably', longshot: 'Long shot', out: 'Out' };
@@ -717,6 +735,7 @@ async function viewResults() {
         <span class="badge ${r?.answers?.status === 'in' ? 'green' : ''}">${esc(statusLabel[r?.answers?.status] || '—')}</span></div>`;
     }).join('')}</div></section>` : '';
   main.innerHTML = head(hideVoting() ? `${all.length} ${all.length === 1 ? 'answer' : 'answers'} in.` : `${vr.length} of ${voters().length} voters have answered.`) + parts.join('') + rsvp;
+  $$('.copy-emails').forEach(b => b.onclick = async () => { try { await navigator.clipboard.writeText(b.dataset.emails); toast('Emails copied'); } catch { toast(b.dataset.emails); } });
 }
 
 async function results2(head) {

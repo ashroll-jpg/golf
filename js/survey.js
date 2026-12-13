@@ -104,6 +104,8 @@ export const ROUND1 = [
           { id: 'longshot', label: 'Long shot, but keep me posted' },
           { id: 'out', label: 'Out this year (boo)' },
         ] },
+      { id: 'email', type: 'email', private: true, required: true, rsvp: true, label: 'Email',
+        help: 'For trip logistics only. Only the co-captains see it.', placeholder: 'you@example.com' },
       { id: 'handicap', type: 'text', label: 'Handicap (or an honest description of your game)', placeholder: 'e.g. 14, or "bogey golf with flashes of brilliance"' },
     ],
   },
