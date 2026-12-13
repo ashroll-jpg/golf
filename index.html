@@ -17,7 +17,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
-  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/style.css?v=6">
 </head>
 <body>
   <header class="appbar">
@@ -31,6 +31,19 @@
   <div class="local-banner">Local mode: data stays in this browser until Firebase is connected.</div>
   <main id="main"><div class="loading"><span></span></div></main>
   <nav class="tabbar" id="tabbar"></nav>
-  <script type="module" src="js/app.js"></script>
+  <script>
+    // If the app fails to start (e.g. a stale cached file), show a way out instead of a stuck spinner.
+    (function () {
+      function fail(msg) {
+        var m = document.getElementById('main');
+        if (!m || !m.querySelector('.loading')) return;
+        m.innerHTML = '<div class="empty"><h2>Lost ball.</h2><p class="sub">' + msg + '</p><button class="btn" onclick="location.reload(true)">Reload</button></div>';
+      }
+      window.addEventListener('error', function () { fail('The app hit a snag while loading. Reload to try again.'); });
+      window.addEventListener('unhandledrejection', function () { fail('The app hit a snag while loading. Reload to try again.'); });
+      setTimeout(function () { fail('This is taking longer than it should. Check your connection and reload.'); }, 15000);
+    })();
+  </script>
+  <script type="module" src="js/app.js?v=6"></script>
 </body>
 </html>

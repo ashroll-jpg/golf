@@ -92,3 +92,7 @@ Then open http://localhost:8000.
 - `js/store.js`: data layer (Firestore or demo localStorage)
 - `js/config.js`: trip name and Firebase config
 - `firestore.rules`: database security rules
+
+## Releasing changes
+
+Browsers keep saved copies of the site's files. Every release bumps the `?v=` number on file loads in `index.html`, `js/app.js` and `js/store.js` (all the same number), so phones download the new files instead of mixing old and new.
