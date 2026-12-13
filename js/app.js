@@ -1,9 +1,9 @@
-import * as store from './store.js?v=12';
-import { CONFIG } from './config.js?v=12';
+import * as store from './store.js?v=13';
+import { CONFIG } from './config.js?v=13';
 import {
   STAGES, PHASES, REGIONS, ROUND1, ROUND1_QUESTIONS, RSVP_QUESTIONS, DEFAULT_LOCATIONS, defaultDateWindows,
   TIERS, TIER_ORDER, tierOf, isVoter, FAKE_TAKES,
-} from './survey.js?v=12';
+} from './survey.js?v=13';
 
 const main = document.getElementById('main');
 const S = { trip: null, players: [], me: localStorage.getItem('golf.me') };
@@ -232,6 +232,62 @@ function pickMe(then) {
     S.me = b.dataset.id; localStorage.setItem('golf.me', S.me);
     close(); if (then) { computeRoles(); renderChrome(); then(); } else route();
   }));
+}
+
+// ================================================================ WELCOME (first visit)
+// A first-time visitor (not signed in, hasn't picked a name) swipes through the cards and picks theirs.
+const needsWelcome = () => !store.currentUser() && !byId(S.me) && active().length > 0;
+
+async function landingFor(id) {
+  const st = S.trip.stage, p = byId(id);
+  const round = st === 'r1' ? 1 : st === 'r2' && isVoter(p) ? 2 : null;
+  if (!round) return '#/';
+  const done = (await store.getResponses(round)).some(r => r.id === id);
+  return done ? '#/' : '#/survey';
+}
+
+function viewWelcome() {
+  const ps = active();
+  main.innerHTML = `<section class="welcome">
+    <header class="ph center"><span class="eyebrow">Welcome aboard</span><h1>Which one are you?</h1>
+      <p class="sub">Swipe to find your card. Tap any card to flip it.</p></header>
+    <div class="carousel" id="carousel">${ps.map(p => cardHTML(p)).join('')}</div>
+    <div class="car-meta"><span class="flip-hint" id="flip-hint">↻ Tap to flip</span><span class="muted" id="car-count">1 / ${ps.length}</span></div>
+    <div class="welcome-bar"><button class="btn block" id="its-me">That's me</button>
+      <p class="foot"><a href="#/admin">Co-captain login</a></p></div>
+  </section>`;
+  const car = $('#carousel'), cards = $$('.tcard', car);
+  let cur = 0, flippedOnce = false;
+  const setCur = i => {
+    cur = i;
+    cards.forEach((c, j) => c.classList.toggle('peek', j === i && !flippedOnce && !c.classList.contains('flipped')));
+    cards.forEach((c, j) => c.classList.toggle('focus', j === i));
+    $('#car-count').textContent = `${i + 1} / ${cards.length}`;
+    $('#its-me').innerHTML = `That's me · <b>${esc(ps[i].display)}</b>`;
+  };
+  let raf = 0;
+  car.addEventListener('scroll', () => {
+    cancelAnimationFrame(raf);
+    raf = requestAnimationFrame(() => {
+      const mid = car.scrollLeft + car.clientWidth / 2;
+      let best = 0, bd = Infinity;
+      cards.forEach((c, j) => { const d = Math.abs(c.offsetLeft + c.offsetWidth / 2 - mid); if (d < bd) { bd = d; best = j; } });
+      if (best !== cur) setCur(best);
+    });
+  }, { passive: true });
+  cards.forEach((c, j) => c.addEventListener('click', () => {
+    if (j !== cur) { c.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' }); return; }
+    c.classList.toggle('flipped');
+    flippedOnce = true; $('#flip-hint').classList.add('gone'); setCur(cur);
+  }));
+  setCur(0);
+  $('#its-me').onclick = async () => {
+    const p = ps[cur];
+    S.me = p.id; localStorage.setItem('golf.me', p.id);
+    const dest = await landingFor(p.id);
+    toast(`Welcome aboard, ${p.display}.`);
+    if (location.hash === dest) route(); else location.hash = dest;
+  };
 }
 
 // ================================================================ HOME
@@ -887,7 +943,9 @@ async function route() {
     await load();
     computeRoles();
     renderChrome();
-    await (routes[name] || viewHome)();
+    const welcome = needsWelcome() && name !== 'admin';
+    document.body.classList.toggle('onboarding', welcome);
+    await (welcome ? viewWelcome : routes[name] || viewHome)();
   } catch (err) {
     console.error(err);
     main.innerHTML = `<div class="empty"><h2>Shanked it.</h2><p class="sub">${esc(err.message)}</p></div>`;
