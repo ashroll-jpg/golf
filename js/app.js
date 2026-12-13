@@ -1,9 +1,9 @@
-import * as store from './store.js?v=6';
-import { CONFIG } from './config.js?v=6';
+import * as store from './store.js?v=8';
+import { CONFIG } from './config.js?v=8';
 import {
   STAGES, PHASES, REGIONS, ROUND1, ROUND1_QUESTIONS, RSVP_QUESTIONS, DEFAULT_LOCATIONS, defaultDateWindows,
   TIERS, TIER_ORDER, tierOf, isVoter, FAKE_TAKES,
-} from './survey.js?v=6';
+} from './survey.js?v=8';
 
 const main = document.getElementById('main');
 const S = { trip: null, players: [], me: localStorage.getItem('golf.me') };
@@ -159,6 +159,7 @@ async function seedSandbox() {
 // ================================================================ chrome
 function renderChrome() {
   // Mode switch (Captain only)
+  document.body.classList.toggle('captain', C.realCap);
   $('#modebar').innerHTML = C.realCap ? `<div class="modes" role="tablist">
       ${['admin', 'member', 'demo'].map(m => `<button data-mode="${m}" class="${C.mode === m ? 'on' : ''}">${m[0].toUpperCase() + m.slice(1)}</button>`).join('')}</div>` : '';
   $$('[data-mode]').forEach(b => b.onclick = () => { localStorage.setItem('golf.mode', b.dataset.mode); route(); });
@@ -226,15 +227,16 @@ async function viewHome() {
   const open = t.stage === 'r1' || t.stage === 'r2';
   const nonVoterInR2 = t.stage === 'r2' && mine && !isVoter(mine);
   const cta = open && !nonVoterInR2
-    ? `<a class="btn light" href="#/survey">${done.has(C.meId) ? 'Update my answers' : t.stage === 'r1' && mine && !isVoter(mine) ? 'RSVP' : 'Take the survey'}${icon('chevron')}</a>`
-    : round ? `<a class="btn light" href="#/results">See results${icon('chevron')}</a>` : '';
+    ? `<a class="btn" href="#/survey">${done.has(C.meId) ? 'Update my answers' : t.stage === 'r1' && mine && !isVoter(mine) ? 'RSVP' : 'Take the survey'}${icon('chevron')}</a>`
+    : round ? `<a class="btn" href="#/results">See results${icon('chevron')}</a>` : '';
   const pct = voters().length ? Math.round((vDone / voters().length) * 100) : 0;
 
   main.innerHTML = `
     <section class="hero">
-      <div class="hero-top"><span class="eyebrow">${CONFIG.tripYear} · Phase ${st.phase} · ${PHASES[st.phase]}</span>
-        ${mine ? `<span class="hero-me">${avatar(mine, 'xs')}${esc(mine.display)}</span>` : ''}</div>
-      <h1>${esc(CONFIG.tripName)}</h1>
+      ${mine ? `<span class="hero-me">${avatar(mine, 'xs')}${esc(mine.display)}</span>` : ''}
+      <h1 class="sr">${esc(CONFIG.tripName)}</h1>
+      <img class="hero-logo" src="img/logo.jpg" alt="" width="900" height="711">
+      <span class="eyebrow">${CONFIG.tripYear} · ${PHASES[st.phase]}</span>
       <div class="hero-stage"><span class="dot-live"></span>${esc(st.label)}</div>
       <p class="hero-blurb">${esc(st.blurb)}</p>
       ${deadline ? `<div class="hero-dl">${icon('clock')}<span>Due ${esc(fmtDate(deadline))}</span><b data-deadline="${esc(deadline)}">${countdown(deadline)}</b></div>` : ''}
