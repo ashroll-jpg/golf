@@ -473,16 +473,27 @@ async function viewAdmin() {
       ${store.mode === 'demo'
         ? `<p class="banner">Demo mode (Firebase not connected yet). Sign-in is simulated.</p>
            <button class="btn" id="in-cap">Sign in as Captain</button> <button class="btn ghost" id="in-co">Sign in as Co-captain</button>`
-        : `<button class="btn" id="in-cap">Sign in with Google</button>`}</div>`;
-    $('#in-cap').onclick = async () => { try { await store.signIn('captain'); route(); } catch (e) { toast(e.message); } };
-    $('#in-co') && ($('#in-co').onclick = async () => { await store.signIn('cocaptain'); route(); });
+        : `<form id="login" class="login">
+             <label class="field"><span>Name</span><input name="name" placeholder="Schro" autocomplete="username" required></label>
+             <label class="field"><span>Password</span><input name="pw" type="password" autocomplete="current-password" required></label>
+             <button class="btn" type="submit">Sign in</button></form>`}</div>`;
+    if (store.mode === 'demo') {
+      $('#in-cap').onclick = async () => { await store.signIn('', '', 'captain'); route(); };
+      $('#in-co').onclick = async () => { await store.signIn('', '', 'cocaptain'); route(); };
+    } else {
+      $('#login').onsubmit = async e => {
+        e.preventDefault();
+        const fd = new FormData(e.target);
+        try { await store.signIn(fd.get('name'), fd.get('pw')); route(); } catch (err) { toast(err.message); }
+      };
+    }
     return;
   }
   const signOut = `<button class="link" id="out">Sign out</button>`;
   if (!store.isCrew()) {
     main.innerHTML = `<section class="page-head"><h1>Captain's Office</h1></section><div class="card">
-      <p>Signed in as ${esc(store.currentUser().email || store.currentUser().displayName)}, but this account isn't a captain yet.</p>
-      <p>To grant access, add a document in Firestore: <code>roles/${esc(store.uid())}</code> with field <code>role</code> = <code>captain</code> or <code>cocaptain</code>.</p>${signOut}</div>`;
+      <p>Signed in as ${esc((store.currentUser().email || "").split("@")[0] || store.currentUser().displayName)}, but this account isn't a captain yet.</p>
+      <p>To grant access, the Captain adds a document in Firestore: collection <code>roles</code>, document ID <code>${esc(store.uid())}</code>, with a string field <code>role</code> = <code>captain</code> or <code>cocaptain</code>.</p>${signOut}</div>`;
     $('#out').onclick = async () => { await store.signOut(); route(); };
     return;
   }
@@ -513,7 +524,7 @@ async function viewAdmin() {
   const toLocal = iso => iso ? new Date(new Date(iso).getTime() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 16) : '';
 
   main.innerHTML = `
-    <section class="page-head"><h1>👑 Captain's Office</h1><p class="muted">Signed in as ${esc(store.currentUser().email || store.currentUser().displayName)}. ${signOut}</p></section>
+    <section class="page-head"><h1>👑 Captain's Office</h1><p class="muted">Signed in as ${esc((store.currentUser().email || "").split("@")[0] || store.currentUser().displayName)}. ${signOut}</p></section>
 
     <section class="card"><h3>1. Stage</h3>
       <div class="stage-btns">${STAGES.map(s => `<button class="stage-btn ${s.id === t.stage ? 'on' : ''}" data-stage="${s.id}"><small>Phase ${s.phase}</small>${esc(s.label)}</button>`).join('')}</div>

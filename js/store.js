@@ -89,10 +89,22 @@ export const isCaptain = () => role === 'captain';
 export const isCrew = () => role === 'captain' || role === 'cocaptain'; // can see full results incl. budgets
 export const uid = () => user?.uid || null;
 
-export async function signIn(demoRole = 'captain') {
+// Captains sign in with a name + password. No real emails: each login is stored in
+// Firebase Authentication as <name>@<authDomain>, e.g. schro@boats-invitational.firebaseapp.com.
+export const loginEmail = name =>
+  String(name).trim().toLowerCase().replace(/[^a-z0-9]+/g, '') + '@' + (CONFIG.firebase.authDomain || 'demo.local');
+
+export async function signIn(name, password, demoRole = 'captain') {
   if (!useFirebase) { localStorage.setItem('golfdemo.role', demoRole); await init(); return; }
-  const cred = await fb.au.signInWithPopup(fb.auth, new fb.au.GoogleAuthProvider());
-  await loadRole(cred.user);
+  try {
+    const cred = await fb.au.signInWithEmailAndPassword(fb.auth, loginEmail(name), password);
+    await loadRole(cred.user);
+  } catch (e) {
+    const code = e.code || '';
+    if (/invalid-credential|wrong-password|user-not-found|invalid-email/.test(code)) throw new Error('Wrong name or password.');
+    if (/too-many-requests/.test(code)) throw new Error('Too many tries. Wait a few minutes.');
+    throw e;
+  }
 }
 export async function signOut() {
   if (!useFirebase) { localStorage.removeItem('golfdemo.role'); await init(); return; }

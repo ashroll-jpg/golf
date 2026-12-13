@@ -1,6 +1,6 @@
 # ⛳ B.O.A.T's Invitational
 
-A small mobile-friendly site for planning the annual golf trip. It's plain HTML/CSS/JS with no build step. It's hosted on GitHub Pages and stores data in Firebase (Firestore + Google sign-in for the captains).
+A small mobile-friendly site for planning the annual golf trip. It's plain HTML/CSS/JS with no build step. It's hosted on GitHub Pages and stores data in Firebase (Firestore, plus name + password sign-in for the captains).
 
 ## Phases
 
@@ -39,7 +39,7 @@ The Admin page also shows who hasn't answered, with a copy-paste nudge message f
 | Edit roster cards (fun fields) | ✅ honor system, logged | ✅ | ✅ everything |
 | Change stage, finalists, decision, roster | ❌ | ❌ | ✅ |
 
-Co-captains and the Captain sign in with Google on the 👑 Captain tab.
+Co-captains and the Captain sign in on the 👑 Captain tab with their name and a password. The Captain creates those logins in Firebase (setup step 3).
 
 ## Roster privacy
 
@@ -51,10 +51,13 @@ The repo is public, so the roster bios are **not** in the code. They live in Fir
 
 1. **Firebase project.** Go to [console.firebase.google.com](https://console.firebase.google.com), add a project (Analytics not needed).
 2. **Firestore.** Build → Firestore Database → Create database (production mode). Then open the *Rules* tab, paste in `firestore.rules`, and Publish.
-3. **Google sign-in.** Build → Authentication → Get started → Sign-in method → enable Google. Under Settings → Authorized domains, add `ashroll-jpg.github.io`.
+3. **Captain logins.** Go to Security → Authentication → Get started → Sign-in method, and enable **Email/Password**. Then open the Users tab → **Add user** for each captain:
+   - Email: `<name>@<your authDomain>`, all lowercase, e.g. `schro@boats-invitational.firebaseapp.com`, `d@…`, `gnome@…`, `co@…`. No real email is needed; nothing is ever sent.
+   - Password: at least 6 characters.
+   - On the site they sign in with just the name (`Schro`) and that password.
 4. **Web app config.** Project settings → Your apps → Web (`</>`) → register. Copy `apiKey`, `authDomain`, `projectId` and `appId` into `js/config.js`. (These keys are meant to be public; the rules are what protect the data.)
 5. **GitHub Pages.** In the repo, go to Settings → Pages → Deploy from a branch → `main` / root. The site will be at `https://ashroll-jpg.github.io/golf/`.
-6. **Make yourself Captain.** Open the site → 👑 Captain → Sign in with Google. The page shows your UID. In Firestore, create collection `roles`, document ID = that UID, field `role` (string) = `captain`. Each co-captain does the same sign-in, and you add their UIDs with `role` = `cocaptain`.
+6. **Give the logins their roles.** In Authentication → Users, copy each user's **User UID**. In Firestore → Data, create collection `roles`. Add one document per captain: Document ID = that UID, string field `role` = `captain` (you) or `cocaptain` (D, Gnome, Co). (Signing in before this step also shows your UID.)
 7. **Import the roster** (Admin → Roster), set the Round 1 deadline, click **Round 1**, and send the link to the group chat.
 
 Until step 4 is done, the site runs in **demo mode**: everything works, but data is saved only in your own browser. Good for clicking around.
