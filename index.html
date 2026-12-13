@@ -2,30 +2,35 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#0f3d2e">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#f5f5f7">
   <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="B.O.A.T's">
+  <meta name="format-detection" content="telephone=no">
   <meta name="robots" content="noindex">
   <title>B.O.A.T's Invitational</title>
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⛳</text></svg>">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" type="image/png" sizes="192x192" href="img/icon-192.png">
+  <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
-  <header class="topbar">
-    <a href="#/" class="brand">⛳ <span>B.O.A.T's Invitational</span></a>
-    <div id="who" class="who"></div>
+  <header class="appbar">
+    <div class="appbar-in">
+      <a href="#/" class="mark"><img src="img/icon-192.png" alt=""><span>B.O.A.T's</span></a>
+      <div id="modebar"></div>
+      <div id="who"></div>
+    </div>
   </header>
-  <div class="demo-banner">Demo mode: data is saved only in this browser until Firebase is connected.</div>
-  <main id="main"><div class="card empty">Teeing up…</div></main>
-  <nav class="tabbar">
-    <a href="#/"><span>🏠</span>Home</a>
-    <a href="#/roster"><span>🃏</span>Roster</a>
-    <a href="#/survey"><span>📝</span>Survey</a>
-    <a href="#/results"><span>📊</span>Results</a>
-    <a href="#/trip"><span>🧳</span>Trip</a>
-    <a href="#/admin"><span>👑</span>Captain</a>
-  </nav>
+  <div id="sandbar"></div>
+  <div class="local-banner">Local mode: data stays in this browser until Firebase is connected.</div>
+  <main id="main"><div class="loading"><span></span></div></main>
+  <nav class="tabbar" id="tabbar"></nav>
   <script type="module" src="js/app.js"></script>
 </body>
 </html>

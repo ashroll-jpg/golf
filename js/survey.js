@@ -7,8 +7,30 @@
 //   grid    one choice per row    (rows, or rowsFrom: 'dateWindows'; cols; a row may override cols)
 //   text    free text             (long: true for a big box)
 // private: true  → answers are hidden from the group; only Captain + co-captains see them.
+// rsvp: true     → also asked of Non-Voting Members (who only RSVP; their answers never count).
 // Column `score` values are used to rank grid rows on the results page.
 // ============================================================================
+
+// ---------------------------------------------------------------- membership
+export const TIERS = {
+  captain:   { label: 'Captain',           plural: 'Captain',           votes: true },
+  cocaptain: { label: 'Co-Captain',        plural: 'Co-Captains',       votes: true },
+  voting:    { label: 'Voting Member',     plural: 'Voting Members',    votes: true },
+  nonvoting: { label: 'Non-Voting Member', plural: 'Non-Voting Members', votes: false },
+};
+export const TIER_ORDER = ['captain', 'cocaptain', 'voting', 'nonvoting'];
+// Starting tiers. The Captain can change anyone's tier on their card; anyone added later defaults to non-voting.
+export const DEFAULT_TIERS = {
+  schro: 'captain',
+  d: 'cocaptain', co: 'cocaptain', gnome: 'cocaptain',
+  estas: 'voting', ling: 'voting', riles: 'voting', jrob: 'voting',
+  bo: 'nonvoting', coach: 'nonvoting', loge: 'nonvoting',
+};
+export const tierOf = p => (p && (p.tier || DEFAULT_TIERS[p.id])) || 'nonvoting';
+export const isVoter = p => TIERS[tierOf(p)].votes;
+
+// Tie-breaks: every vote counts the same. If options tie, the co-captains' votes decide;
+// if still tied, the Captain's vote decides.
 
 export const STAGES = [
   { id: 'setup',     phase: 1, label: 'Warming up',             blurb: 'The Captain is setting up the survey. Stretch those hammies.' },
@@ -75,7 +97,7 @@ export const ROUND1 = [
   {
     section: 'The basics',
     questions: [
-      { id: 'status', type: 'single', required: true, label: 'Are you in?',
+      { id: 'status', type: 'single', required: true, rsvp: true, label: 'Are you in?',
         options: [
           { id: 'in', label: "I'm in. Book it." },
           { id: 'probably', label: 'Probably (75%)' },
@@ -88,7 +110,7 @@ export const ROUND1 = [
   {
     section: 'When',
     questions: [
-      { id: 'dates', type: 'grid', rowsFrom: 'dateWindows', cols: AVAIL, label: 'Which weekends work?', help: 'Mark each window. Trip length gets voted next, so a Thu–Sun window could become Fri–Sun.' },
+      { id: 'dates', type: 'grid', rsvp: true, rowsFrom: 'dateWindows', cols: AVAIL, label: 'Which weekends work?', help: 'Mark each window. Trip length gets voted next, so a Thu–Sun window could become Fri–Sun.' },
       { id: 'nights', type: 'multi', label: 'Which trip lengths work for you?', options: [
         { id: '2', label: '2 nights' }, { id: '3', label: '3 nights' }, { id: '4', label: '4 nights' }] },
       { id: 'depart', type: 'single', label: 'Leave on…', options: [
@@ -161,3 +183,14 @@ export const ROUND1 = [
 ];
 
 export const ROUND1_QUESTIONS = ROUND1.flatMap(s => s.questions);
+export const RSVP_QUESTIONS = ROUND1_QUESTIONS.filter(q => q.rsvp);
+
+// Filler text for the Captain's demo sandbox.
+export const FAKE_TAKES = [
+  'Bring back the 7am tee times. Kidding. Do not.',
+  'Whoever books the house gets the master. That is the law.',
+  'I will be practicing. (I will not be practicing.)',
+  'No phones on the course. Except for Riles\' speaker.',
+  'Breakfast burritos or I walk.',
+  'Mulligans are a human right.',
+];

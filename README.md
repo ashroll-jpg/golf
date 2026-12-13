@@ -30,16 +30,30 @@ Warming up → Round 1: Big Survey → Picking finalists → Round 2: Finals vot
 
 The Admin page also shows who hasn't answered, with a copy-paste nudge message for the group chat.
 
-## Who can do what
+## Membership
 
-| | Friends | Co-captains (D, Gnome, Co) | Captain (Schro) |
-|---|---|---|---|
-| Answer surveys, see results | ✅ (pick your name) | ✅ | ✅ |
-| See individual budgets | ❌ (anonymous totals) | ✅ | ✅ |
-| Edit roster cards (fun fields) | ✅ honor system, logged | ✅ | ✅ everything |
-| Change stage, finalists, decision, roster | ❌ | ❌ | ✅ |
+| Level | Who | Survey | Results | Controls |
+|---|---|---|---|---|
+| Captain | Schro | Full vote; breaks ties after co-captains | Everything, incl. budgets | All |
+| Co-Captains | D, Co, Gnome | Full vote; break ties first | Everything, incl. budgets | None |
+| Voting Members | Estas, Ling, Riles, Jrob | Full vote | Everything except individual budgets | None |
+| Non-Voting Members | Bo, Coach, Loge, anyone added later | RSVP + dates only, never counted | Same as voting members | None |
 
-Co-captains and the Captain sign in on the 👑 Captain tab with their name and a password. The Captain creates those logins in Firebase (setup step 3).
+- **Tie-breaks:** every vote counts the same. Tied options are decided by the co-captains' votes, then the Captain's. Results show a "Tie" tag when this happens.
+- **Changing a tier:** the Captain edits a card's *Membership* in Captain → Roster & membership. Starting tiers live in `DEFAULT_TIERS` in `js/survey.js`.
+- **Card edits:** open to everyone (honor system), logged for the Captain to revert.
+- **Sign-in:** friends just pick their name. The Captain and co-captains sign in on the Captain tab with a name and password (setup step 3).
+
+## Captain modes
+
+When signed in as Captain, the switch at the top has three modes:
+- **Admin:** the Captain's Office with all controls.
+- **Member:** the app as a voting member sees it. You answer the survey as Schro, with no controls or budgets showing.
+- **Demo:** a sandbox with fake answers, saved only in your browser; the real trip is never touched. Use *View as* to see the app as any person (e.g. Bo as a non-voter), *+ Fake answers* to fill the current round, and *Reset* to start over.
+
+## Install on a phone
+
+Open the site in Safari (iPhone) or Chrome (Android). Tap Share → **Add to Home Screen** (iPhone), or menu → **Install app** (Android). It opens full-screen with its own icon, with no browser bar and no zoom.
 
 ## Roster privacy
 

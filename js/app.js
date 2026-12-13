@@ -1,47 +1,67 @@
 import * as store from './store.js';
 import { CONFIG } from './config.js';
-import { STAGES, PHASES, REGIONS, ROUND1, ROUND1_QUESTIONS, DEFAULT_LOCATIONS, defaultDateWindows } from './survey.js';
+import {
+  STAGES, PHASES, REGIONS, ROUND1, ROUND1_QUESTIONS, RSVP_QUESTIONS, DEFAULT_LOCATIONS, defaultDateWindows,
+  TIERS, TIER_ORDER, tierOf, isVoter, FAKE_TAKES,
+} from './survey.js';
 
 const main = document.getElementById('main');
 const S = { trip: null, players: [], me: localStorage.getItem('golf.me') };
+// Effective permissions for this screen (see computeRoles)
+const C = { realCap: false, mode: null, viewAs: 'admin', cap: false, crew: false, meId: null };
 
-// ---------------------------------------------------------------- helpers
+// ================================================================ helpers
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 const slug = s => String(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || Math.random().toString(36).slice(2, 7);
+const pick = a => a[Math.floor(Math.random() * a.length)];
 const stageOf = id => STAGES.find(s => s.id === id) || STAGES[0];
-const activePlayers = () => S.players.filter(p => p.active !== false);
-const playerName = id => S.players.find(p => p.id === id)?.display || id;
-const me = () => S.players.find(p => p.id === S.me);
+const active = () => S.players.filter(p => p.active !== false);
+const voters = () => active().filter(isVoter);
+const nonVoters = () => active().filter(p => !isVoter(p));
+const byId = id => S.players.find(p => p.id === id);
+const nameOf = id => byId(id)?.display || id;
+const me = () => byId(C.meId);
+const captainId = () => (S.players.find(p => tierOf(p) === 'captain') || {}).id || 'schro';
 const roundForStage = st => (['r1', 'r1_review'].includes(st) ? 1 : ['r2', 'r2_review'].includes(st) ? 2 : null);
+const sortPlayers = ps => ps.sort((a, b) => TIER_ORDER.indexOf(tierOf(a)) - TIER_ORDER.indexOf(tierOf(b)) || (a.order ?? 99) - (b.order ?? 99) || String(a.display).localeCompare(b.display));
 
-const defaultTrip = () => ({
-  stage: 'setup',
-  deadlines: {},
-  dateWindows: defaultDateWindows(CONFIG.tripYear),
-  locationOptions: DEFAULT_LOCATIONS,
-  finalists: { dates: [], locations: [] },
-  decision: null,
-  notes: '',
-});
+const I = {
+  home: '<path d="M3 10.2 12 3l9 7.2V20a1 1 0 0 1-1 1h-5.5v-6h-5v6H4a1 1 0 0 1-1-1z"/>',
+  cards: '<rect x="3.5" y="6" width="12" height="15" rx="2.5"/><path d="M8.5 3h10a2.5 2.5 0 0 1 2.5 2.5V17"/>',
+  survey: '<rect x="4" y="3" width="16" height="18" rx="3"/><path d="m8 9.5 2 2 4.5-4.5M8 16h8"/>',
+  results: '<path d="M5 20v-7M12 20V5M19 20v-10"/>',
+  trip: '<path d="M6 21V3.5M6 4h11l-2.5 4L17 12H6"/>',
+  crown: '<path d="m3 8 4.5 4L12 5l4.5 7L21 8l-1.8 11H4.8z"/>',
+  check: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
+  chevron: '<path d="m9 6 6 6-6 6"/>',
+  clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
+  lock: '<rect x="5" y="11" width="14" height="10" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+  edit: '<path d="M4 20h4L19 9l-4-4L4 16z"/>',
+  flask: '<path d="M9 3h6M10 3v6L4.5 18.5A1.7 1.7 0 0 0 6 21h12a1.7 1.7 0 0 0 1.5-2.5L14 9V3"/>',
+};
+const icon = (n, cls = '') => `<svg class="ic ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${I[n]}</svg>`;
 
 function toast(msg) {
+  $('.toast')?.remove();
   const t = document.createElement('div');
   t.className = 'toast';
   t.textContent = msg;
   document.body.appendChild(t);
-  setTimeout(() => t.classList.add('show'), 10);
+  requestAnimationFrame(() => t.classList.add('show'));
   setTimeout(() => { t.classList.remove('show'); setTimeout(() => t.remove(), 300); }, 2600);
 }
 
-function modal(html, bind) {
+function sheet(html, bind) {
   const wrap = document.createElement('div');
-  wrap.className = 'modal-wrap';
-  wrap.innerHTML = `<div class="modal"><button class="modal-x" aria-label="Close">×</button>${html}</div>`;
+  wrap.className = 'sheet-wrap';
+  wrap.innerHTML = `<div class="sheet" role="dialog"><div class="grabber"></div>${html}</div>`;
   document.body.appendChild(wrap);
-  const close = () => wrap.remove();
-  wrap.addEventListener('click', e => { if (e.target === wrap || e.target.classList.contains('modal-x')) close(); });
+  document.body.classList.add('locked');
+  requestAnimationFrame(() => wrap.classList.add('open'));
+  const close = () => { wrap.classList.remove('open'); document.body.classList.remove('locked'); setTimeout(() => wrap.remove(), 250); };
+  wrap.addEventListener('click', e => { if (e.target === wrap || e.target.closest('[data-close]')) close(); });
   bind?.(wrap, close);
   return close;
 }
@@ -57,151 +77,275 @@ const fmtDate = iso => iso ? new Date(iso).toLocaleString('en-US', { weekday: 's
 setInterval(() => $$('[data-deadline]').forEach(el => { el.textContent = countdown(el.dataset.deadline); }), 30000);
 
 function avatar(p, cls = '') {
+  if (!p) return '';
   const initials = (p.display || '?').slice(0, 2).toUpperCase();
   const hue = [...(p.id || '')].reduce((a, c) => a + c.charCodeAt(0), 0) % 360;
   const img = p.photoUrl ? `<img src="${esc(p.photoUrl)}" alt="" onerror="this.remove()">` : '';
-  return `<div class="avatar ${cls}" style="--hue:${hue}"><span>${esc(initials)}</span>${img}</div>`;
+  return `<span class="av ${cls}" style="--h:${hue}"><span>${esc(initials)}</span>${img}</span>`;
 }
+const tierBadge = p => `<span class="badge t-${tierOf(p)}">${esc(TIERS[tierOf(p)].label)}</span>`;
 
-// ---------------------------------------------------------------- data load
+// ================================================================ data + roles
+const defaultTrip = () => ({
+  stage: 'setup', deadlines: {}, dateWindows: defaultDateWindows(CONFIG.tripYear), locationOptions: DEFAULT_LOCATIONS,
+  finalists: { dates: [], locations: [] }, decision: null, notes: '',
+});
+
 async function load() {
   const [trip, players] = await Promise.all([store.getTrip(), store.getPlayers()]);
   S.trip = { ...defaultTrip(), ...(trip || {}) };
   S.trip.finalists = { dates: [], locations: [], ...(S.trip.finalists || {}) };
-  S.players = players;
+  S.players = sortPlayers(players);
 }
 
-// ---------------------------------------------------------------- identity
-function renderWho() {
+function computeRoles() {
+  const login = store.loginName();
+  const loginPlayer = login && S.players.find(p => p.id === login.toLowerCase());
+  if (!C.realCap) {
+    C.cap = false;
+    C.crew = store.isCrew();
+    C.meId = (C.crew && loginPlayer?.id) || S.me;
+  } else if (C.mode === 'admin') {
+    Object.assign(C, { cap: true, crew: true, meId: captainId() });
+  } else if (C.mode === 'member') {
+    Object.assign(C, { cap: false, crew: false, meId: captainId() });
+  } else { // demo sandbox
+    if (C.viewAs === 'admin' || !byId(C.viewAs)) Object.assign(C, { cap: true, crew: true, meId: captainId() });
+    else Object.assign(C, { cap: false, crew: tierOf(byId(C.viewAs)) === 'cocaptain', meId: C.viewAs });
+  }
+}
+
+// ================================================================ demo sandbox
+function fakeAnswer(q) {
+  if (q.type === 'single') return pick(optionsOf(q)).id;
+  if (q.type === 'multi') { const o = optionsOf(q); return o.filter(() => Math.random() < 2.2 / o.length).map(x => x.id); }
+  if (q.type === 'grid') return Object.fromEntries(rowsOf(q).map(r => [r.id, pick(r.cols || q.cols).id]));
+  if (q.type === 'text') return q.id === 'hotTake' ? pick(FAKE_TAKES) : q.id === 'handicap' ? String(5 + Math.floor(Math.random() * 25)) : '';
+  return null;
+}
+
+async function fakeRound(round, share = 1) {
+  const done = new Set((await store.getResponses(round)).map(r => r.id));
+  const todo = active().filter(p => !done.has(p.id) && p.id !== captainId() && (round === 1 || isVoter(p)) && Math.random() < share);
+  for (const p of todo) {
+    if (round === 1) {
+      const qs = isVoter(p) ? ROUND1_QUESTIONS : RSVP_QUESTIONS;
+      const all = Object.fromEntries(qs.map(q => [q.id, fakeAnswer(q)]));
+      if (all.status === 'out' && Math.random() < .7) all.status = 'in';
+      const pub = {}, priv = {};
+      qs.forEach(q => ((q.private ? priv : pub)[q.id] = all[q.id]));
+      await store.saveResponse(1, p.id, { answers: pub });
+      if (isVoter(p)) await store.saveBudget(p.id, priv);
+    } else {
+      const { dates, locations } = finalists();
+      const shuffle = a => a.map(x => [Math.random(), x]).sort((a, b) => a[0] - b[0]).map(x => x[1]);
+      const ranks = items => Object.fromEntries(shuffle(items).map((it, i) => [it.id, String(i + 1)]));
+      await store.saveResponse(2, p.id, { dates: ranks(dates), locations: ranks(locations), commit: pick(['yes', 'yes', 'depends']) });
+    }
+  }
+  return todo.length;
+}
+
+async function seedSandbox() {
+  store.clearSandbox();
+  const livePlayers = await store.listLive('players');
+  for (const { id, ...p } of livePlayers) await store.savePlayer(id, { ...p, tier: tierOf({ id, ...p }) });
+  const dl = new Date(Date.now() + 7 * 864e5).toISOString();
+  await store.saveTrip({ ...defaultTrip(), stage: 'r1', deadlines: { r1: dl } });
+  await load();
+  await fakeRound(1, 0.7);
+}
+
+// ================================================================ chrome
+function renderChrome() {
+  // Mode switch (Captain only)
+  $('#modebar').innerHTML = C.realCap ? `<div class="modes" role="tablist">
+      ${['admin', 'member', 'demo'].map(m => `<button data-mode="${m}" class="${C.mode === m ? 'on' : ''}">${m[0].toUpperCase() + m.slice(1)}</button>`).join('')}</div>` : '';
+  $$('[data-mode]').forEach(b => b.onclick = () => { localStorage.setItem('golf.mode', b.dataset.mode); route(); });
+
+  // Who am I (friends only; captains are identified by their login)
   const p = me();
-  $('#who').innerHTML = p
-    ? `${avatar(p, 'xs')}<span>Playing as <b>${esc(p.display)}</b></span><button class="link" id="switch-me">switch</button>`
-    : `<button class="link" id="switch-me">Who are you?</button>`;
-  $('#switch-me').onclick = () => pickMe();
+  $('#who').innerHTML = C.realCap || store.isCrew() ? '' : p
+    ? `<button class="who" id="switch-me">${avatar(p, 'xs')}<span>${esc(p.display)}</span></button>`
+    : `<button class="who ghost" id="switch-me">Who are you?</button>`;
+  $('#switch-me') && ($('#switch-me').onclick = () => pickMe());
+
+  // Demo sandbox bar
+  const bar = $('#sandbar');
+  bar.innerHTML = C.mode === 'demo' ? `<div class="sandbar">
+      <div class="sand-title">${icon('flask')}<span><b>Demo sandbox.</b> Fake data; the real trip is untouched.</span></div>
+      <div class="sand-ctrls">
+        <label class="select-pill"><span>View as</span><select id="view-as">
+          <option value="admin" ${C.viewAs === 'admin' ? 'selected' : ''}>Captain (admin)</option>
+          ${TIER_ORDER.map(t => `<optgroup label="${TIERS[t].plural}">${active().filter(x => tierOf(x) === t).map(x => `<option value="${esc(x.id)}" ${C.viewAs === x.id ? 'selected' : ''}>${esc(x.display)}</option>`).join('')}</optgroup>`).join('')}
+        </select></label>
+        <button class="chip-btn" id="sand-fake">+ Fake answers</button>
+        <button class="chip-btn" id="sand-reset">Reset</button>
+      </div></div>` : '';
+  if (C.mode === 'demo') {
+    $('#view-as').onchange = e => { localStorage.setItem('golf.viewAs', e.target.value); route(); };
+    $('#sand-fake').onclick = async () => {
+      const r = roundForStage(S.trip.stage);
+      if (!r) return toast('No round is open in the sandbox. Open Round 1 or 2 first.');
+      const n = await fakeRound(r); toast(n ? `${n} fake answers added` : 'Everyone has already answered'); route();
+    };
+    $('#sand-reset').onclick = async () => { await seedSandbox(); toast('Sandbox reset'); route(); };
+  }
+
+  // Tab bar
+  const showOffice = C.realCap || C.crew || store.currentUser();
+  const tabs = [['', 'home', 'Home'], ['roster', 'cards', 'Roster'], ['survey', 'survey', 'Survey'], ['results', 'results', 'Results'], ['trip', 'trip', 'Trip']];
+  if (showOffice) tabs.push(['admin', 'crown', C.realCap ? 'Captain' : 'Office']);
+  const cur = location.hash.replace(/^#\/?/, '').split('?')[0];
+  $('#tabbar').innerHTML = tabs.map(([h, ic, label]) => `<a href="#/${h}" class="${cur === h ? 'on' : ''}">${icon(ic)}<span>${label}</span></a>`).join('');
 }
 
 function pickMe(then) {
-  const ps = activePlayers();
-  if (!ps.length) { toast('The roster is empty. The Captain needs to import it in Admin.'); return; }
-  modal(`<h2>Who are you?</h2><p class="muted">No password needed. Honor system. Don't be that guy.</p>
-    <div class="who-grid">${ps.map(p => `<button class="who-btn" data-id="${esc(p.id)}">${avatar(p, 'sm')}<span>${esc(p.display)}</span></button>`).join('')}</div>`,
+  const ps = active();
+  if (!ps.length) return toast('The roster is empty. The Captain needs to import it.');
+  sheet(`<h2 class="sheet-title">Who are you?</h2><p class="sub">No password. Honor system. Don't be that guy.</p>
+    ${TIER_ORDER.map(t => {
+      const list = ps.filter(p => tierOf(p) === t);
+      return list.length ? `<div class="sec">${esc(TIERS[t].plural)}</div><div class="who-grid">${list.map(p => `<button class="who-btn" data-id="${esc(p.id)}">${avatar(p, 'md')}<span>${esc(p.display)}</span></button>`).join('')}</div>` : '';
+    }).join('')}`,
   (w, close) => $$('.who-btn', w).forEach(b => b.onclick = () => {
-    S.me = b.dataset.id;
-    localStorage.setItem('golf.me', S.me);
-    close(); renderWho(); then ? then() : route();
+    S.me = b.dataset.id; localStorage.setItem('golf.me', S.me);
+    close(); if (then) { computeRoles(); renderChrome(); then(); } else route();
   }));
 }
 
-// ---------------------------------------------------------------- HOME
+// ================================================================ HOME
 async function viewHome() {
   const t = S.trip, st = stageOf(t.stage), round = roundForStage(t.stage);
   const responses = round ? await store.getResponses(round) : [];
   const done = new Set(responses.map(r => r.id));
+  const vDone = voters().filter(p => done.has(p.id)).length;
   const deadline = round ? t.deadlines?.['r' + round] : null;
-  const phase1 = STAGES.filter(s => s.phase === 1);
   const idx = STAGES.findIndex(s => s.id === t.stage);
-  const step = (s, i) => `<li class="${i < idx ? 'done' : i === idx ? 'now' : ''}"><span class="dot"></span>${esc(s.label)}</li>`;
-  const cta = t.stage === 'r1' || t.stage === 'r2'
-    ? `<a class="btn big" href="#/survey">${done.has(S.me) ? 'Update my answers' : 'Take the survey'} →</a>`
-    : round ? `<a class="btn big ghost" href="#/results">See the results →</a>` : '';
+  const mine = me();
+  const open = t.stage === 'r1' || t.stage === 'r2';
+  const nonVoterInR2 = t.stage === 'r2' && mine && !isVoter(mine);
+  const cta = open && !nonVoterInR2
+    ? `<a class="btn light" href="#/survey">${done.has(C.meId) ? 'Update my answers' : t.stage === 'r1' && mine && !isVoter(mine) ? 'RSVP' : 'Take the survey'}${icon('chevron')}</a>`
+    : round ? `<a class="btn light" href="#/results">See results${icon('chevron')}</a>` : '';
+  const pct = voters().length ? Math.round((vDone / voters().length) * 100) : 0;
+
   main.innerHTML = `
     <section class="hero">
-      <div class="flag">⛳</div>
+      <div class="hero-top"><span class="eyebrow">${CONFIG.tripYear} · Phase ${st.phase} · ${PHASES[st.phase]}</span>
+        ${mine ? `<span class="hero-me">${avatar(mine, 'xs')}${esc(mine.display)}</span>` : ''}</div>
       <h1>${esc(CONFIG.tripName)}</h1>
-      <div class="hero-sub">${CONFIG.tripYear} · ${activePlayers().length} invited · Phase ${st.phase}: ${PHASES[st.phase]}</div>
-    </section>
-    <section class="card now-card">
-      <div class="eyebrow">Right now</div>
-      <h2>${esc(st.label)}</h2>
-      <p>${esc(st.blurb)}</p>
-      ${deadline ? `<div class="deadline">⏰ Due ${esc(fmtDate(deadline))} · <b data-deadline="${esc(deadline)}">${countdown(deadline)}</b></div>` : ''}
+      <div class="hero-stage"><span class="dot-live"></span>${esc(st.label)}</div>
+      <p class="hero-blurb">${esc(st.blurb)}</p>
+      ${deadline ? `<div class="hero-dl">${icon('clock')}<span>Due ${esc(fmtDate(deadline))}</span><b data-deadline="${esc(deadline)}">${countdown(deadline)}</b></div>` : ''}
       ${cta}
     </section>
+
     ${t.decision ? decisionCard() : ''}
-    ${round ? `<section class="card">
-      <h3>Who's answered (${done.size}/${activePlayers().length})</h3>
-      <div class="chips">${activePlayers().map(p => `<span class="chip ${done.has(p.id) ? 'yes' : 'no'}">${done.has(p.id) ? '✅' : '⏳'} ${esc(p.display)}</span>`).join('')}</div>
+
+    <section class="tiles">
+      <div class="tile"><b>${active().length}</b><span>Invited</span></div>
+      <div class="tile"><b>${voters().length}</b><span>Voting</span></div>
+      <div class="tile"><b>${round ? `${vDone}<small>/${voters().length}</small>` : '–'}</b><span>${round ? 'Votes in' : 'No round open'}</span></div>
+    </section>
+
+    ${round ? `<section class="panel">
+      <div class="panel-h"><h3>Round ${round} check-in</h3><span class="muted">${pct}%</span></div>
+      <div class="prog"><span style="width:${pct}%"></span></div>
+      <div class="faces">${voters().map(p => face(p, done.has(p.id))).join('')}</div>
+      ${round === 1 && nonVoters().length ? `<div class="sec inset">Non-voting RSVPs</div><div class="faces">${nonVoters().map(p => face(p, done.has(p.id))).join('')}</div>` : ''}
     </section>` : ''}
-    <section class="card">
-      <h3>The road to the first tee</h3>
-      <ol class="steps">${phase1.map(s => step(s, STAGES.indexOf(s))).join('')}</ol>
-      <ol class="steps phase2">${STAGES.filter(s => s.phase > 1).map(s => step(s, STAGES.indexOf(s))).join('')}</ol>
-    </section>`;
+
+    <section class="panel">
+      <div class="panel-h"><h3>Road to the first tee</h3></div>
+      <ol class="timeline">${STAGES.map((s, i) => `<li class="${i < idx ? 'done' : i === idx ? 'now' : ''}">
+        <span class="node">${i < idx ? icon('check') : ''}</span><div><b>${esc(s.label)}</b>${i === idx ? `<span>${esc(s.blurb)}</span>` : ''}</div>
+        ${s.phase !== (STAGES[i - 1]?.phase ?? 1) ? `<em>Phase ${s.phase}</em>` : ''}</li>`).join('')}</ol>
+    </section>
+    ${!store.currentUser() ? `<p class="foot"><a href="#/admin">Captain login</a></p>` : ''}`;
 }
+
+const face = (p, ok) => `<div class="face ${ok ? 'ok' : ''}">${avatar(p, 'md')}${ok ? `<i>${icon('check')}</i>` : ''}<span>${esc(p.display)}</span></div>`;
 
 function decisionCard() {
   const d = S.trip.decision;
   const date = S.trip.dateWindows.find(w => w.id === d.dateId);
   const loc = S.trip.locationOptions.find(l => l.id === d.locationId);
-  return `<section class="card locked-card"><div class="eyebrow">🔒 Locked in</div>
-    <h2>${esc(loc?.name || 'Location TBD')}</h2><div class="big-date">${esc(date?.label || 'Dates TBD')}</div>
-    ${d.note ? `<p>${esc(d.note)}</p>` : ''}</section>`;
+  return `<section class="locked">${icon('lock')}<div><span class="eyebrow">Locked in</span>
+    <h2>${esc(loc?.name || 'Location TBD')}</h2><p>${esc(date?.label || 'Dates TBD')}${d.note ? ` · ${esc(d.note)}` : ''}</p></div></section>`;
 }
 
-// ---------------------------------------------------------------- ROSTER
+// ================================================================ ROSTER
 async function viewRoster() {
   const r1 = await store.getResponses(1);
   const status = Object.fromEntries(r1.map(r => [r.id, r.answers?.status]));
-  const badge = { in: '✅ IN', probably: '🤞 PROBABLY', longshot: '🎲 LONG SHOT', out: '❌ OUT' };
+  const badge = { in: 'In', probably: 'Probably', longshot: 'Long shot', out: 'Out' };
   main.innerHTML = `
-    <section class="page-head"><h1>The Roster</h1>
-      <p class="muted">Tap a card to flip it. Edit your own card, honor system. The Captain sees every edit.</p></section>
-    ${S.players.length ? '' : `<div class="card empty">No one's on the roster yet. Captain: import it from <a href="#/admin">Admin</a>.</div>`}
-    <div class="cards">${activePlayers().map(p => cardHTML(p, badge[status[p.id]])).join('')}</div>`;
-  $$('.tcard').forEach(c => c.addEventListener('click', e => {
-    if (e.target.closest('.edit-card')) return;
-    c.classList.toggle('flipped');
-  }));
+    <header class="ph"><h1>Roster</h1><p class="sub">Tap a card to flip it. Edit your own; the Captain sees every edit.</p></header>
+    ${S.players.length ? '' : `<div class="empty">Nobody's here yet. The Captain imports the roster from the Captain tab.</div>`}
+    ${TIER_ORDER.map(t => {
+      const list = active().filter(p => tierOf(p) === t);
+      return list.length ? `<div class="sec">${esc(TIERS[t].plural)}${TIERS[t].votes ? '' : ' · RSVP only'}</div>
+        <div class="cards">${list.map(p => cardHTML(p, badge[status[p.id]], status[p.id])).join('')}</div>` : '';
+    }).join('')}`;
+  $$('.tcard').forEach(c => c.addEventListener('click', e => { if (!e.target.closest('.edit-card')) c.classList.toggle('flipped'); }));
   $$('.edit-card').forEach(b => b.onclick = () => {
-    const p = S.players.find(x => x.id === b.dataset.id);
-    if (!S.me && !store.isCaptain()) return pickMe(() => editCardModal(p));
-    editCardModal(p);
+    const p = byId(b.dataset.id);
+    if (!C.meId && !C.cap) return pickMe(() => editCardSheet(p));
+    editCardSheet(p);
   });
 }
 
-function cardHTML(p, statusBadge) {
+function cardHTML(p, statusLabel, statusId) {
   const stats = (p.stats || []).filter(s => s.label);
-  return `<div class="tcard rarity-${esc(slug(p.rarity || 'common'))}" data-id="${esc(p.id)}">
-    <div class="tcard-inner">
-      <div class="tcard-face front">
-        <div class="tc-top"><span class="tc-role">${esc(p.role || 'Golfer')}</span><span class="tc-hcp">HCP ${esc(p.handicap ?? '?') || '?'}</span></div>
-        ${avatar(p, 'card')}
-        ${statusBadge ? `<div class="tc-status">${statusBadge}</div>` : ''}
-        <div class="tc-plate"><div class="tc-name">${esc(p.display)}</div><div class="tc-real">${esc(p.first)} ${esc(p.last)}</div></div>
-        <div class="tc-foot"><span>📍 ${esc(p.hometown || '')}</span><span class="tc-rarity">${esc(p.rarity || 'Common')}</span></div>
-      </div>
-      <div class="tcard-face back">
-        <div class="tc-back-name">${esc(p.display)} <span>#${esc(p.number ?? '')}</span></div>
-        ${stats.length ? `<table class="tc-stats">${stats.map(s => `<tr><th>${esc(s.label)}</th><td>${esc(s.value)}</td></tr>`).join('')}</table>` : ''}
-        <div class="tc-report"><b>Scouting report</b><p>${esc(p.bio || 'No intel yet.')}</p></div>
-        ${p.hotTake ? `<div class="tc-quote">“${esc(p.hotTake)}”</div>` : ''}
-        ${p.walkup ? `<div class="tc-walkup">🎵 ${esc(p.walkup)}</div>` : ''}
-        <button class="btn sm edit-card" data-id="${esc(p.id)}">✏️ Edit card</button>
-      </div>
-    </div></div>`;
+  return `<div class="tcard r-${esc(slug(p.rarity || 'common'))}" data-id="${esc(p.id)}"><div class="tcard-in">
+    <div class="face-f">
+      <div class="tc-top"><span class="tc-role">${esc(p.role || TIERS[tierOf(p)].label)}</span><span class="hcp">${esc(p.handicap || '–')}<small>HCP</small></span></div>
+      ${avatar(p, 'card')}
+      ${statusLabel ? `<span class="tc-status s-${statusId}">${esc(statusLabel)}</span>` : ''}
+      <div class="tc-name"><b>${esc(p.display)}</b><span>${esc(p.first)} ${esc(p.last)}</span></div>
+      <div class="tc-foot"><span>${esc(p.hometown || '')}</span><span>${esc(p.rarity || 'Common')}</span></div>
+      <span class="shine"></span>
+    </div>
+    <div class="face-b">
+      <div class="tb-head"><b>${esc(p.display)}</b><span>#${esc(p.number ?? '')}</span></div>
+      ${tierBadge(p)}
+      ${stats.length ? `<dl class="tb-stats">${stats.map(s => `<div><dt>${esc(s.label)}</dt><dd>${esc(s.value)}</dd></div>`).join('')}</dl>` : ''}
+      <p class="tb-bio">${esc(p.bio || 'No intel yet.')}</p>
+      ${p.hotTake ? `<p class="tb-quote">“${esc(p.hotTake)}”</p>` : ''}
+      ${p.walkup ? `<p class="tb-walk">♪ ${esc(p.walkup)}</p>` : ''}
+      <button class="btn tint sm edit-card" data-id="${esc(p.id)}">${icon('edit')}Edit card</button>
+    </div></div></div>`;
 }
 
 const PUBLIC_FIELDS = ['role', 'handicap', 'bio', 'hotTake', 'walkup', 'photoUrl', 'stats'];
-const CAPTAIN_FIELDS = ['display', 'first', 'last', 'hometown', 'rarity', 'number', 'order', 'active'];
+const CAPTAIN_FIELDS = ['display', 'first', 'last', 'hometown', 'rarity', 'number', 'order'];
 
-function editCardModal(p, isNew = false) {
-  const cap = store.isCaptain();
+function editCardSheet(p, isNew = false) {
+  const cap = C.cap;
   const stats = [...(p.stats || [])];
   while (stats.length < 5) stats.push({ label: '', value: '' });
   const f = (k, label, extra = '') => `<label class="field"><span>${label}</span><input name="${k}" value="${esc(p[k] ?? '')}" ${extra}></label>`;
-  modal(`<h2>${isNew ? 'Add a player' : `Edit ${esc(p.display)}'s card`}</h2>
-    ${!cap ? `<p class="muted">Editing as <b>${esc(me()?.display)}</b>. Every edit is logged for the Captain.</p>` : ''}
-    <form class="edit-form">
-      ${cap ? `<div class="two">${f('display', 'Display name', 'required')}${f('hometown', 'Hometown')}${f('first', 'First')}${f('last', 'Last')}
-        ${f('rarity', 'Rarity (Common, Rare, Legendary…)')}${f('number', 'Jersey #')}${f('order', 'Sort order', 'type=number')}
-        <label class="field"><span>Active</span><select name="active"><option value="true">Invited</option><option value="false" ${p.active === false ? 'selected' : ''}>Removed</option></select></label></div>` : ''}
-      <div class="two">${f('role', 'Role / position')}${f('handicap', 'Handicap')}</div>
-      <label class="field"><span>Scouting report</span><textarea name="bio" rows="3">${esc(p.bio || '')}</textarea></label>
-      ${f('hotTake', 'Signature quote')}
-      ${f('walkup', 'Walk-up song')}
-      ${f('photoUrl', 'Photo URL or path, e.g. img/players/co.jpg')}
-      <div class="field"><span>Stats</span>${stats.map((s, i) => `<div class="stat-row"><input name="sl${i}" placeholder="Stat" value="${esc(s.label)}"><input name="sv${i}" placeholder="Value" value="${esc(s.value)}"></div>`).join('')}</div>
-      <div class="actions"><button class="btn" type="submit">Save card</button></div>
+  sheet(`<h2 class="sheet-title">${isNew ? 'Add a player' : `${esc(p.display)}'s card`}</h2>
+    ${!cap ? `<p class="sub">Editing as <b>${esc(me()?.display)}</b>. Every edit is logged for the Captain.</p>` : ''}
+    <form class="form">
+      ${cap ? `<div class="group">
+        <label class="field"><span>Membership</span><select name="tier">${TIER_ORDER.map(t => `<option value="${t}" ${tierOf(p) === t ? 'selected' : ''}>${TIERS[t].label}</option>`).join('')}</select></label>
+        <div class="two">${f('display', 'Display name', 'required')}${f('hometown', 'Hometown')}</div>
+        <div class="two">${f('first', 'First name')}${f('last', 'Last name')}</div>
+        <div class="two">${f('rarity', 'Rarity')}${f('number', 'Jersey #')}</div>
+        <div class="two">${f('order', 'Sort order', 'type="number" inputmode="numeric"')}
+          <label class="field"><span>Status</span><select name="active"><option value="true">Invited</option><option value="false" ${p.active === false ? 'selected' : ''}>Removed</option></select></label></div>
+      </div>` : ''}
+      <div class="group">
+        <div class="two">${f('role', 'Role / position')}${f('handicap', 'Handicap')}</div>
+        <label class="field"><span>Scouting report</span><textarea name="bio" rows="3">${esc(p.bio || '')}</textarea></label>
+        ${f('hotTake', 'Signature quote')}
+        ${f('walkup', 'Walk-up song')}
+        ${f('photoUrl', 'Photo link', 'inputmode="url" placeholder="https://…"')}
+      </div>
+      <div class="group"><div class="field"><span>Stats</span>${stats.map((s, i) => `<div class="two tight"><input name="sl${i}" placeholder="Stat" value="${esc(s.label)}"><input name="sv${i}" placeholder="Value" value="${esc(s.value)}"></div>`).join('')}</div></div>
+      <div class="sheet-actions"><button type="button" class="btn plain" data-close>Cancel</button><button class="btn" type="submit">Save</button></div>
     </form>`, (w, close) => {
     $('form', w).onsubmit = async e => {
       e.preventDefault();
@@ -209,40 +353,42 @@ function editCardModal(p, isNew = false) {
       const after = {};
       PUBLIC_FIELDS.filter(k => k !== 'stats').forEach(k => { after[k] = (fd.get(k) || '').trim(); });
       after.stats = stats.map((_, i) => ({ label: (fd.get('sl' + i) || '').trim(), value: (fd.get('sv' + i) || '').trim() })).filter(s => s.label);
-      if (cap) {
-        CAPTAIN_FIELDS.forEach(k => { after[k] = (fd.get(k) ?? '').trim(); });
-        after.active = after.active !== 'false';
-        after.order = Number(after.order) || 99;
-        const id = isNew ? slug(after.display) : p.id;
-        await store.savePlayer(id, after);
-      } else {
-        const before = Object.fromEntries(PUBLIC_FIELDS.map(k => [k, p[k] ?? (k === 'stats' ? [] : '')]));
-        await store.editCard(p.id, before, after, S.me);
-      }
-      close(); toast('Card saved'); route();
+      try {
+        if (cap) {
+          CAPTAIN_FIELDS.forEach(k => { after[k] = (fd.get(k) ?? '').trim(); });
+          after.tier = fd.get('tier');
+          after.active = fd.get('active') !== 'false';
+          after.order = Number(after.order) || 99;
+          await store.savePlayer(isNew ? slug(after.display) : p.id, after);
+        } else {
+          const before = Object.fromEntries(PUBLIC_FIELDS.map(k => [k, p[k] ?? (k === 'stats' ? [] : '')]));
+          await store.editCard(p.id, before, after, C.meId);
+        }
+        close(); toast('Card saved'); route();
+      } catch (err) { toast('Save failed: ' + err.message); }
     };
   });
 }
 
-// ---------------------------------------------------------------- SURVEY
+// ================================================================ SURVEY
 const rowsOf = q => q.rows || S.trip[q.rowsFrom] || [];
 const optionsOf = q => q.options || (S.trip[q.optionsFrom] || []).map(l => ({ id: l.id, label: l.name, group: REGIONS[l.region] || l.region }));
 
 function qHTML(q, val) {
-  const head = `<div class="q-label">${esc(q.label)}${q.required ? ' <span class="req">*</span>' : ''}</div>${q.help ? `<div class="q-help">${esc(q.help)}</div>` : ''}`;
-  const pill = (type, name, o, checked) =>
-    `<label class="pill"><input type="${type}" name="${esc(name)}" value="${esc(o.id)}" ${checked ? 'checked' : ''}><span>${esc(o.label)}</span></label>`;
+  const head = `<div class="q-label">${esc(q.label)}${q.required ? '<span class="req">Required</span>' : ''}</div>${q.help ? `<div class="q-help">${esc(q.help)}</div>` : ''}`;
+  const opt = (type, name, o, checked) =>
+    `<label class="opt"><input type="${type}" name="${esc(name)}" value="${esc(o.id)}" ${checked ? 'checked' : ''}><span>${esc(o.label)}</span></label>`;
   let body = '';
-  if (q.type === 'single') body = `<div class="pills">${optionsOf(q).map(o => pill('radio', q.id, o, val === o.id)).join('')}</div>`;
+  if (q.type === 'single') body = `<div class="opts">${optionsOf(q).map(o => opt('radio', q.id, o, val === o.id)).join('')}</div>`;
   if (q.type === 'multi') {
     const opts = optionsOf(q);
     const groups = [...new Set(opts.map(o => o.group || ''))];
-    body = groups.map(g => `${g ? `<div class="group-label">${esc(g)}</div>` : ''}<div class="pills">${opts.filter(o => (o.group || '') === g).map(o => pill('checkbox', q.id, o, (val || []).includes(o.id))).join('')}</div>`).join('');
+    body = groups.map(g => `${g ? `<div class="group-label">${esc(g)}</div>` : ''}<div class="opts wrap">${opts.filter(o => (o.group || '') === g).map(o => opt('checkbox', q.id, o, (val || []).includes(o.id))).join('')}</div>`).join('');
   }
   if (q.type === 'grid') body = rowsOf(q).map(r => `<div class="grid-row"><div class="grid-label">${esc(r.label)}</div>
-      <div class="pills tight">${(r.cols || q.cols).map(c => pill('radio', `${q.id}.${r.id}`, c, val?.[r.id] === c.id)).join('')}</div></div>`).join('');
+      <div class="seg">${(r.cols || q.cols).map(c => `<label><input type="radio" name="${esc(`${q.id}.${r.id}`)}" value="${esc(c.id)}" ${val?.[r.id] === c.id ? 'checked' : ''}><span>${esc(c.label)}</span></label>`).join('')}</div></div>`).join('');
   if (q.type === 'text') body = q.long
-    ? `<textarea name="${q.id}" rows="3" placeholder="${esc(q.placeholder || '')}">${esc(val || '')}</textarea>`
+    ? `<textarea name="${q.id}" rows="3" placeholder="${esc(q.placeholder || 'Say your piece')}">${esc(val || '')}</textarea>`
     : `<input name="${q.id}" value="${esc(val || '')}" placeholder="${esc(q.placeholder || '')}">`;
   return `<div class="q" data-q="${q.id}">${head}${body}</div>`;
 }
@@ -257,49 +403,72 @@ function readAnswers(form, questions) {
   }
   return out;
 }
+const answered = v => Array.isArray(v) ? v.length > 0 : v && typeof v === 'object' ? Object.keys(v).length > 0 : !!v;
 
 async function viewSurvey() {
   const st = S.trip.stage;
-  if (!S.me) {
-    main.innerHTML = `<div class="card empty"><h2>First, who are you?</h2><button class="btn" id="pick">Pick my name</button></div>`;
+  if (!C.meId || !me()) {
+    main.innerHTML = `<header class="ph"><h1>Survey</h1></header><div class="empty"><p>First things first.</p><button class="btn" id="pick">Pick my name</button></div>`;
     $('#pick').onclick = () => pickMe();
     return;
   }
-  if (st === 'r1' || st === 'setup') return round1Form(st === 'setup');
-  if (st === 'r2') return round2Form();
-  main.innerHTML = `<div class="card empty"><h2>${esc(stageOf(st).label)}</h2><p>${esc(stageOf(st).blurb)}</p>
-    <p>No survey is open right now.</p><a class="btn" href="#/results">See results</a></div>`;
+  const voter = isVoter(me());
+  if (st === 'r1' || st === 'setup') return round1Form(st === 'setup', voter);
+  if (st === 'r2') {
+    if (!voter) {
+      main.innerHTML = `<header class="ph"><h1>Finals vote</h1></header><div class="empty"><p><b>${esc(me()?.display)}</b>, you're a non-voting member this year, so the finals are up to the voters.</p>
+        <p class="sub">You can still follow along on Results.</p><a class="btn" href="#/results">See results</a></div>`;
+      return;
+    }
+    return round2Form();
+  }
+  main.innerHTML = `<header class="ph"><h1>Survey</h1></header><div class="empty"><p><b>${esc(stageOf(st).label)}.</b> ${esc(stageOf(st).blurb)}</p>
+    <p class="sub">No survey is open right now.</p><a class="btn" href="#/results">See results</a></div>`;
 }
 
-async function round1Form(preview) {
-  const resp = (await store.getResponses(1)).find(r => r.id === S.me);
-  const answers = { ...(resp?.answers || {}), ...JSON.parse(localStorage.getItem('golf.private.' + S.me) || '{}') };
+async function round1Form(preview, voter) {
+  const resp = (await store.getResponses(1)).find(r => r.id === C.meId);
+  const answers = { ...(resp?.answers || {}), ...(store.inSandbox() ? {} : JSON.parse(localStorage.getItem('golf.private.' + C.meId) || '{}')) };
   const dl = S.trip.deadlines?.r1;
+  const sections = voter ? ROUND1 : [{ section: 'RSVP', note: 'Non-voting members just tell us if they\'re coming and when they can make it. It doesn\'t count toward the vote, but it helps.', questions: RSVP_QUESTIONS }];
+  const qs = sections.flatMap(s => s.questions);
   main.innerHTML = `
-    <section class="page-head"><h1>Round 1: The Big Survey</h1>
-      <p class="muted">Answering as <b>${esc(me()?.display)}</b>. About 5 minutes. You can come back and change answers until the round closes.</p>
-      ${dl ? `<div class="deadline">⏰ Due ${esc(fmtDate(dl))} · <b data-deadline="${esc(dl)}">${countdown(dl)}</b></div>` : ''}
-      ${preview ? `<div class="banner">👀 Preview: the survey isn't open yet, so answers can't be submitted.</div>` : ''}
-      ${resp ? `<div class="banner ok">✅ You've already answered. Changes overwrite your old answers.</div>` : ''}</section>
+    <header class="ph"><span class="eyebrow">${voter ? 'Round 1' : 'Non-voting member'}</span><h1>${voter ? 'The Big Survey' : 'RSVP'}</h1>
+      <p class="sub">Answering as <b>${esc(me()?.display)}</b>${voter ? '. About 5 minutes. Change answers anytime until the round closes.' : '.'}</p>
+      ${dl ? `<div class="pill-dl">${icon('clock')}Due ${esc(fmtDate(dl))} · <b data-deadline="${esc(dl)}">${countdown(dl)}</b></div>` : ''}
+      ${preview ? `<div class="note">Preview only. The survey isn't open yet.</div>` : ''}
+      ${resp ? `<div class="note ok">${icon('check')}You've answered. Saving again overwrites your answers.</div>` : ''}
+    </header>
+    <div class="progress-sticky"><div class="prog"><span id="fill"></span></div><span id="fill-n"></span></div>
     <form id="r1">
-      ${ROUND1.map(s => `<fieldset class="card"><legend>${esc(s.section)}</legend>${s.note ? `<p class="q-help">${esc(s.note)}</p>` : ''}
-        ${s.questions.map(q => qHTML(q, answers[q.id])).join('')}</fieldset>`).join('')}
-      <div class="submit-bar"><button class="btn big" type="submit" ${preview ? 'disabled' : ''}>${resp ? 'Update answers' : 'Submit'} ⛳</button></div>
+      ${sections.map(s => `<section class="panel form-sec"><h2 class="sec-title">${esc(s.section)}</h2>${s.note ? `<p class="q-help">${esc(s.note)}</p>` : ''}
+        ${s.questions.map(q => qHTML(q, answers[q.id])).join('')}</section>`).join('')}
+      <div class="submit-bar"><button class="btn block" type="submit" ${preview ? 'disabled' : ''}>${resp ? 'Update answers' : voter ? 'Submit' : 'Send RSVP'}</button></div>
     </form>`;
-  $('#r1').onsubmit = async e => {
+  const form = $('#r1');
+  const updateFill = () => {
+    const a = readAnswers(form, qs);
+    const n = qs.filter(q => answered(a[q.id])).length;
+    $('#fill').style.width = `${(n / qs.length) * 100}%`;
+    $('#fill-n').textContent = `${n}/${qs.length}`;
+  };
+  form.addEventListener('change', updateFill); updateFill();
+  form.onsubmit = async e => {
     e.preventDefault();
-    const all = readAnswers(e.target, ROUND1_QUESTIONS);
-    const missing = ROUND1_QUESTIONS.filter(q => q.required && !all[q.id]);
-    if (missing.length) { toast('Missing: ' + missing.map(q => q.label).join(', ')); $(`[data-q="${missing[0].id}"]`).scrollIntoView({ behavior: 'smooth' }); return; }
+    const all = readAnswers(form, qs);
+    const missing = qs.filter(q => q.required && !all[q.id]);
+    if (missing.length) { toast('Missing: ' + missing.map(q => q.label).join(', ')); $(`[data-q="${missing[0].id}"]`).scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
     const pub = {}, priv = {};
-    ROUND1_QUESTIONS.forEach(q => ((q.private ? priv : pub)[q.id] = all[q.id]));
-    const btn = $('button[type=submit]', e.target); btn.disabled = true;
+    qs.forEach(q => ((q.private ? priv : pub)[q.id] = all[q.id]));
+    const btn = $('button[type=submit]', form); btn.disabled = true;
     try {
-      await store.saveResponse(1, S.me, { answers: pub });
-      await store.saveBudget(S.me, priv);
-      localStorage.setItem('golf.private.' + S.me, JSON.stringify(priv));
-      if (pub.handicap && pub.handicap !== String(me()?.handicap ?? '')) await store.savePlayer(S.me, { handicap: pub.handicap });
-      toast('Saved. You absolute legend.');
+      await store.saveResponse(1, C.meId, { answers: pub });
+      if (voter) {
+        await store.saveBudget(C.meId, priv);
+        if (!store.inSandbox()) localStorage.setItem('golf.private.' + C.meId, JSON.stringify(priv));
+        if (pub.handicap && pub.handicap !== String(me()?.handicap ?? '')) await store.savePlayer(C.meId, { handicap: pub.handicap });
+      }
+      toast(voter ? 'Saved. You absolute legend.' : 'RSVP sent.');
       location.hash = '#/results';
     } catch (err) { console.error(err); toast('Save failed: ' + err.message); btn.disabled = false; }
   };
@@ -316,168 +485,205 @@ const ordinal = n => ['1st', '2nd', '3rd', '4th', '5th'][n - 1] || n + 'th';
 
 async function round2Form() {
   const { dates, locations } = finalists();
-  const resp = (await store.getResponses(2)).find(r => r.id === S.me) || {};
+  const resp = (await store.getResponses(2)).find(r => r.id === C.meId) || {};
   const dl = S.trip.deadlines?.r2;
-  const rankRow = (prefix, item, n, cur, cant) => `<div class="grid-row"><div class="grid-label">${esc(item.label || item.name)}</div><div class="pills tight">
-    ${Array.from({ length: n }, (_, i) => `<label class="pill"><input type="radio" name="${prefix}.${item.id}" value="${i + 1}" ${String(cur) === String(i + 1) ? 'checked' : ''}><span>${ordinal(i + 1)}</span></label>`).join('')}
-    ${cant ? `<label class="pill"><input type="radio" name="${prefix}.${item.id}" value="x" ${cur === 'x' ? 'checked' : ''}><span>❌ Can't make it</span></label>` : ''}</div></div>`;
+  const rankRow = (prefix, item, n, cur, cant) => `<div class="grid-row"><div class="grid-label">${esc(item.label || item.name)}</div><div class="seg">
+    ${Array.from({ length: n }, (_, i) => `<label><input type="radio" name="${prefix}.${esc(item.id)}" value="${i + 1}" ${String(cur) === String(i + 1) ? 'checked' : ''}><span>${ordinal(i + 1)}</span></label>`).join('')}
+    ${cant ? `<label><input type="radio" name="${prefix}.${esc(item.id)}" value="x" ${cur === 'x' ? 'checked' : ''}><span>Can't</span></label>` : ''}</div></div>`;
   main.innerHTML = `
-    <section class="page-head"><h1>Round 2: Finals vote</h1>
-      <p class="muted">Answering as <b>${esc(me()?.display)}</b>. Rank the finalists. 1st = your favorite.</p>
-      ${dl ? `<div class="deadline">⏰ Due ${esc(fmtDate(dl))} · <b data-deadline="${esc(dl)}">${countdown(dl)}</b></div>` : ''}</section>
+    <header class="ph"><span class="eyebrow">Round 2</span><h1>Finals vote</h1>
+      <p class="sub">Answering as <b>${esc(me()?.display)}</b>. Rank the finalists; 1st is your favorite.</p>
+      ${dl ? `<div class="pill-dl">${icon('clock')}Due ${esc(fmtDate(dl))} · <b data-deadline="${esc(dl)}">${countdown(dl)}</b></div>` : ''}</header>
     <form id="r2">
-      <fieldset class="card"><legend>Dates</legend>${dates.map(d => rankRow('d', d, dates.length, resp.dates?.[d.id], true)).join('') || '<p class="muted">No date finalists.</p>'}</fieldset>
-      <fieldset class="card"><legend>Location</legend>${locations.map(l => rankRow('l', l, locations.length, resp.locations?.[l.id], false)).join('') || '<p class="muted">No location finalists.</p>'}</fieldset>
-      <fieldset class="card"><legend>Commitment</legend>${qHTML({ id: 'commit', type: 'single', label: 'If the winners are picked, are you in?', options: [
-        { id: 'yes', label: 'Locked in' }, { id: 'depends', label: 'Depends which one wins' }, { id: 'no', label: 'Probably out' }] }, resp.commit)}</fieldset>
-      <div class="submit-bar"><button class="btn big" type="submit">Submit rankings ⛳</button></div>
+      <section class="panel form-sec"><h2 class="sec-title">Dates</h2>${dates.map(d => rankRow('d', d, dates.length, resp.dates?.[d.id], true)).join('') || '<p class="sub">No date finalists.</p>'}</section>
+      <section class="panel form-sec"><h2 class="sec-title">Location</h2>${locations.map(l => rankRow('l', l, locations.length, resp.locations?.[l.id], false)).join('') || '<p class="sub">No location finalists.</p>'}</section>
+      <section class="panel form-sec">${qHTML({ id: 'commit', type: 'single', label: 'If the winners are picked, are you in?', options: [
+        { id: 'yes', label: 'Locked in' }, { id: 'depends', label: 'Depends which one wins' }, { id: 'no', label: 'Probably out' }] }, resp.commit)}</section>
+      <div class="submit-bar"><button class="btn block" type="submit">Submit rankings</button></div>
     </form>`;
   $('#r2').onsubmit = async e => {
     e.preventDefault();
     const fd = new FormData(e.target);
-    const pick = (prefix, items) => Object.fromEntries(items.map(i => [i.id, fd.get(`${prefix}.${i.id}`)]).filter(([, v]) => v));
-    const out = { dates: pick('d', dates), locations: pick('l', locations), commit: fd.get('commit') };
-    for (const [k, label] of [['dates', 'dates'], ['locations', 'locations']]) {
+    const get = (prefix, items) => Object.fromEntries(items.map(i => [i.id, fd.get(`${prefix}.${i.id}`)]).filter(([, v]) => v));
+    const out = { dates: get('d', dates), locations: get('l', locations), commit: fd.get('commit') };
+    for (const k of ['dates', 'locations']) {
       const ranks = Object.values(out[k]).filter(v => v !== 'x');
-      if (new Set(ranks).size !== ranks.length) { toast(`Two ${label} share the same rank. Pick a favorite.`); return; }
+      if (new Set(ranks).size !== ranks.length) return toast(`Two ${k} share a rank. Pick a favorite.`);
     }
-    await store.saveResponse(2, S.me, out);
+    await store.saveResponse(2, C.meId, out);
     toast('Rankings in.');
     location.hash = '#/results';
   };
 }
 
-// ---------------------------------------------------------------- RESULTS
-function bars(rows, total) {
+// ================================================================ RANKING + TIE-BREAKS
+// Equal votes; ties go to the co-captains' votes, then the Captain's.
+function rankItems(items, pts, responses) {
+  const tier = r => tierOf(byId(r.id));
+  const rows = items.map(it => {
+    let total = 0, co = 0, cap = 0;
+    for (const r of responses) {
+      const v = pts(it, r) || 0;
+      total += v;
+      if (tier(r) === 'cocaptain') co += v;
+      if (tier(r) === 'captain') cap += v;
+    }
+    return { it, total, co, cap };
+  });
+  rows.sort((a, b) => b.total - a.total || b.co - a.co || b.cap - a.cap);
+  rows.forEach((r, i) => {
+    const tied = [rows[i - 1], rows[i + 1]].filter(x => x && x.total === r.total && r.total > 0);
+    if (tied.length) r.tie = tied.some(x => x.co !== r.co) ? 'co' : tied.some(x => x.cap !== r.cap) ? 'cap' : 'even';
+  });
+  return rows;
+}
+const tieTag = t => t ? `<span class="tie">${{ co: 'Tie · co-captains decide', cap: 'Tie · Captain decides', even: 'Dead even' }[t]}</span>` : '';
+
+// ================================================================ RESULTS
+function bars(rows) {
   const max = Math.max(1, ...rows.map(r => r.n));
-  return rows.map(r => `<div class="bar-row"><div class="bar-label">${esc(r.label)}</div>
-    <div class="bar"><span style="width:${(r.n / max) * 100}%"></span></div><div class="bar-n">${r.n}</div></div>
-    ${r.names?.length ? `<div class="bar-names">${r.names.map(esc).join(', ')}</div>` : ''}`).join('');
+  return rows.map(r => `<div class="bar-row"><div class="bar-top"><span>${esc(r.label)} ${tieTag(r.tie)}</span><b>${r.n}</b></div>
+    <div class="bar"><span style="width:${(r.n / max) * 100}%"></span></div>
+    ${r.names?.length ? `<div class="bar-names">${r.names.map(esc).join(', ')}</div>` : ''}</div>`).join('');
 }
 
-function gridResult(q, entries, { showNames = true } = {}) {
+function gridResult(q, entries, { showNames = true, responses = null } = {}) {
   // entries: [{ who, val }] where val = { rowId: colId }
-  const rows = rowsOf(q).map(r => {
+  let rows = rowsOf(q).map(r => ({ r }));
+  if (q.rowsFrom === 'dateWindows' && responses) {
+    const scoreOf = (row, resp) => (q.cols.find(c => c.id === resp.answers?.dates?.[row.id])?.score) || 0;
+    rows = rankItems(rowsOf(q), scoreOf, responses).map(x => ({ r: x.it, tie: x.tie }));
+  }
+  return rows.map(({ r, tie }) => {
     const cols = r.cols || q.cols;
     const counts = cols.map(c => ({ ...c, names: entries.filter(e => e.val?.[r.id] === c.id).map(e => e.who) }));
-    const answered = counts.reduce((a, c) => a + c.names.length, 0);
+    const n = counts.reduce((a, c) => a + c.names.length, 0);
     const score = counts.reduce((a, c) => a + (c.score ?? 0) * c.names.length, 0);
-    return { r, counts, answered, score };
-  });
-  if (q.rowsFrom === 'dateWindows') rows.sort((a, b) => b.score - a.score);
-  const maxScore = Math.max(1, ...rows.map(x => x.score));
-  return rows.map(({ r, counts, answered, score }) => `<div class="grid-result">
-    <div class="gr-head"><span>${esc(r.label)}</span><span class="muted">${answered ? `avg ${(score / answered).toFixed(1)}` : '–'}</span></div>
-    <div class="stack">${counts.map((c, i) => `<span class="seg seg${i}" style="flex:${c.names.length}" title="${esc(c.label)}: ${c.names.length}"></span>`).join('')}</div>
-    <div class="gr-counts">${counts.map((c, i) => `<span><i class="sw seg${i}"></i>${esc(c.label)} <b>${c.names.length}</b>${showNames && c.names.length ? ` <span class="muted">(${c.names.map(esc).join(', ')})</span>` : ''}</span>`).join('')}</div>
-    ${q.rowsFrom === 'dateWindows' ? `<div class="score-bar"><span style="width:${(score / maxScore) * 100}%"></span></div>` : ''}
-  </div>`).join('');
+    return `<div class="gres">
+      <div class="bar-top"><span>${esc(r.label)} ${tieTag(tie)}</span><span class="muted">${n ? `avg ${(score / n).toFixed(1)}` : '–'}</span></div>
+      <div class="stack">${counts.map((c, i) => `<span class="c${i}" style="flex:${c.names.length}"></span>`).join('')}</div>
+      <div class="legend">${counts.map((c, i) => `<span><i class="c${i}"></i>${esc(c.label)} <b>${c.names.length}</b>${showNames && c.names.length ? ` <em>${c.names.map(esc).join(', ')}</em>` : ''}</span>`).join('')}</div>
+    </div>`;
+  }).join('');
 }
 
 function questionResult(q, responses) {
-  const who = r => playerName(r.id);
-  const vals = responses.map(r => ({ who: who(r), val: r.answers?.[q.id] }));
+  const vals = responses.map(r => ({ who: nameOf(r.id), val: r.answers?.[q.id] }));
   let body = '';
   if (q.type === 'single' || q.type === 'multi') {
-    const rows = optionsOf(q).map(o => ({
-      label: o.label,
-      names: vals.filter(v => (q.type === 'single' ? v.val === o.id : (v.val || []).includes(o.id))).map(v => v.who),
-    })).map(r => ({ ...r, n: r.names.length }));
-    if (q.type === 'multi') rows.sort((a, b) => b.n - a.n);
-    body = bars(q.optionsFrom ? rows.filter(r => r.n) : rows) || '<p class="muted">No picks yet.</p>';
+    const has = (v, o) => q.type === 'single' ? v.val === o.id : (v.val || []).includes(o.id);
+    let rows;
+    if (q.optionsFrom) {
+      rows = rankItems(optionsOf(q), (o, r) => ((r.answers?.[q.id] || []).includes(o.id) ? 1 : 0), responses)
+        .map(x => ({ label: x.it.label, tie: x.tie, names: vals.filter(v => has(v, x.it)).map(v => v.who) })).filter(x => x.names.length);
+    } else {
+      rows = optionsOf(q).map(o => ({ label: o.label, names: vals.filter(v => has(v, o)).map(v => v.who) }));
+      if (q.type === 'multi') rows.sort((a, b) => b.names.length - a.names.length);
+    }
+    body = bars(rows.map(r => ({ ...r, n: r.names.length }))) || '<p class="sub">No picks yet.</p>';
   }
-  if (q.type === 'grid') body = gridResult(q, vals);
+  if (q.type === 'grid') body = gridResult(q, vals, { responses });
   if (q.type === 'text') {
     const t = vals.filter(v => v.val);
-    body = t.length ? `<ul class="quotes">${t.map(v => `<li><b>${esc(v.who)}:</b> ${esc(v.val)}</li>`).join('')}</ul>` : '<p class="muted">Nothing yet.</p>';
+    body = t.length ? `<ul class="quotes">${t.map(v => `<li><b>${esc(v.who)}</b>${esc(v.val)}</li>`).join('')}</ul>` : '<p class="sub">Nothing yet.</p>';
   }
-  return `<div class="q-result"><h4>${esc(q.label)}</h4>${body}</div>`;
+  return `<div class="qres"><h4>${esc(q.label)}</h4>${body}</div>`;
 }
 
 async function budgetResult(q) {
-  if (store.isCrew()) {
-    const budgets = await store.listBudgets();
-    const entries = budgets.map(b => ({ who: playerName(b.id), val: b.budget }));
-    // keep the anonymous summary everyone else sees up to date
-    const summary = Object.fromEntries(rowsOf(q).map(r => [r.id, Object.fromEntries((r.cols).map(c => [c.id, entries.filter(e => e.val?.[r.id] === c.id).length]))]));
+  if (C.crew) {
+    const budgets = (await store.listBudgets()).filter(b => isVoter(byId(b.id)));
+    const entries = budgets.map(b => ({ who: nameOf(b.id), val: b.budget }));
+    // Keep the anonymous summary everyone else sees up to date.
+    const summary = Object.fromEntries(rowsOf(q).map(r => [r.id, Object.fromEntries(r.cols.map(c => [c.id, entries.filter(e => e.val?.[r.id] === c.id).length]))]));
     store.saveBudgetSummary({ counts: summary, n: entries.length, at: new Date().toISOString() }).catch(() => {});
-    return `<div class="q-result"><h4>${esc(q.label)} <span class="tag">🔒 Captain & co-captains only</span></h4>${gridResult(q, entries)}</div>`;
+    return `<div class="qres"><h4>${esc(q.label)} <span class="badge gold">${icon('lock')}Captains only</span></h4>${gridResult(q, entries)}</div>`;
   }
   const s = await store.getBudgetSummary();
-  if (!s?.counts) return `<div class="q-result"><h4>Budget</h4><p class="muted">🔒 Anonymous budget totals appear once a captain has checked in.</p></div>`;
+  if (!s?.counts) return `<div class="qres"><h4>Budget</h4><p class="sub">Anonymous budget totals show up once a captain checks in.</p></div>`;
   const fake = [];
   for (const r of rowsOf(q)) for (const c of r.cols) for (let i = 0; i < (s.counts[r.id]?.[c.id] || 0); i++) fake.push({ who: '', val: { [r.id]: c.id } });
-  return `<div class="q-result"><h4>Budget (anonymous) <span class="tag">🔒 ${s.n} answers</span></h4>${gridResult(q, fake, { showNames: false })}</div>`;
+  return `<div class="qres"><h4>Budget <span class="badge">${icon('lock')}Anonymous · ${s.n}</span></h4>${gridResult(q, fake, { showNames: false })}</div>`;
 }
 
 async function viewResults() {
-  const tab = new URLSearchParams(location.hash.split('?')[1] || '').get('r') || (['r2', 'r2_review', 'locked', 'booking', 'tracking'].includes(S.trip.stage) && S.trip.finalists.dates.length ? '2' : '1');
-  const crewBadge = store.isCrew() ? `<span class="tag">${store.isCaptain() ? '👑 Captain' : '🎖️ Co-captain'} view: full results</span>` : '';
-  const tabs = `<div class="tabs"><a href="#/results?r=1" class="${tab === '1' ? 'on' : ''}">Round 1</a><a href="#/results?r=2" class="${tab === '2' ? 'on' : ''}">Round 2</a></div>`;
-  if (tab === '2') return results2(tabs, crewBadge);
-  if (S.trip.stage === 'setup' && !store.isCrew()) {
-    main.innerHTML = `<section class="page-head"><h1>Results</h1>${tabs}</section><div class="card empty">Round 1 hasn't opened yet.</div>`;
-    return;
-  }
-  const responses = await store.getResponses(1);
+  const late = ['r2', 'r2_review', 'locked', 'booking', 'tracking'].includes(S.trip.stage) && S.trip.finalists.dates.length;
+  const tab = new URLSearchParams(location.hash.split('?')[1] || '').get('r') || (late ? '2' : '1');
+  const crewNote = C.crew ? `<span class="badge gold">${C.cap ? 'Captain' : 'Co-Captain'} view · all answers</span>` : '';
+  const head = n => `<header class="ph"><h1>Results</h1>
+    <div class="segctl"><a href="#/results?r=1" class="${tab === '1' ? 'on' : ''}">Round 1</a><a href="#/results?r=2" class="${tab === '2' ? 'on' : ''}">Round 2</a></div>
+    <p class="sub">${n} ${crewNote}</p></header>`;
+  if (tab === '2') return results2(head);
+  if (S.trip.stage === 'setup' && !C.crew) { main.innerHTML = head('') + `<div class="empty">Round 1 hasn't opened yet.</div>`; return; }
+  const all = await store.getResponses(1);
+  const vr = all.filter(r => byId(r.id) && isVoter(byId(r.id)));
+  const nr = all.filter(r => byId(r.id) && !isVoter(byId(r.id)));
   const parts = [];
   for (const s of ROUND1) {
     const qs = [];
-    for (const q of s.questions) qs.push(q.private ? await budgetResult(q) : questionResult(q, responses));
-    parts.push(`<section class="card"><h3>${esc(s.section)}</h3>${qs.join('')}</section>`);
+    for (const q of s.questions) qs.push(q.private ? await budgetResult(q) : questionResult(q, vr));
+    parts.push(`<section class="panel"><h2 class="sec-title">${esc(s.section)}</h2>${qs.join('')}</section>`);
   }
-  main.innerHTML = `<section class="page-head"><h1>Results</h1>${tabs}
-    <p class="muted">${responses.length} of ${activePlayers().length} have answered Round 1. ${crewBadge}</p></section>${parts.join('')}`;
+  const statusLabel = { in: 'In', probably: 'Probably', longshot: 'Long shot', out: 'Out' };
+  const rsvp = nonVoters().length ? `<section class="panel"><h2 class="sec-title">Non-voting RSVPs</h2><p class="q-help">Shown for planning. Never counted in the vote.</p>
+    <div class="list">${nonVoters().map(p => {
+      const r = nr.find(x => x.id === p.id);
+      const ok = r ? S.trip.dateWindows.filter(w => r.answers?.dates?.[w.id] === 'yes').map(w => w.label.replace(/^Thu /, '').replace(/ – Sun.*$/, '')) : [];
+      return `<div class="row">${avatar(p, 'sm')}<div class="grow"><b>${esc(p.display)}</b><span class="sub">${r ? (ok.length ? 'Works: ' + esc(ok.join(', ')) : 'No dates marked') : 'Hasn\'t RSVP\'d'}</span></div>
+        <span class="badge ${r?.answers?.status === 'in' ? 'green' : ''}">${esc(statusLabel[r?.answers?.status] || '—')}</span></div>`;
+    }).join('')}</div></section>` : '';
+  main.innerHTML = head(`${vr.length} of ${voters().length} voters have answered.`) + parts.join('') + rsvp;
 }
 
-async function results2(tabs, crewBadge) {
+async function results2(head) {
   const { dates, locations } = finalists();
-  const responses = await store.getResponses(2);
-  const score = (items, key) => items.map(it => {
-    const n = items.length;
-    let pts = 0; const cant = [], firsts = [];
-    responses.forEach(r => {
-      const v = r[key]?.[it.id];
-      if (v === 'x') cant.push(playerName(r.id));
-      else if (v) { pts += n - Number(v) + 1; if (v === '1') firsts.push(playerName(r.id)); }
-    });
-    return { label: it.label || it.name, n: pts, cant, names: firsts.length ? ['1st choice: ' + firsts.join(', ')] : [] };
-  }).sort((a, b) => b.n - a.n);
-  const ds = score(dates, 'dates'), ls = score(locations, 'locations');
-  const commit = ['yes', 'depends', 'no'].map(id => ({ label: { yes: 'Locked in', depends: 'Depends which wins', no: 'Probably out' }[id], names: responses.filter(r => r.commit === id).map(r => playerName(r.id)) })).map(r => ({ ...r, n: r.names.length }));
-  main.innerHTML = `<section class="page-head"><h1>Results</h1>${tabs}
-    <p class="muted">${responses.length} of ${activePlayers().length} have ranked. Points: 1st place = most points. ${crewBadge}</p></section>
-    ${!dates.length && !locations.length ? '<div class="card empty">Round 2 finalists haven\'t been picked yet.</div>' : `
-    <section class="card"><h3>Dates</h3>${bars(ds)}${ds.filter(d => d.cant.length).map(d => `<div class="bar-names">❌ Can't make ${esc(d.label)}: ${d.cant.map(esc).join(', ')}</div>`).join('')}</section>
-    <section class="card"><h3>Location</h3>${bars(ls)}</section>
-    <section class="card"><h3>Commitment</h3>${bars(commit)}</section>`}`;
+  const responses = (await store.getResponses(2)).filter(r => byId(r.id) && isVoter(byId(r.id)));
+  const pts = (key, n) => (it, r) => { const v = r[key]?.[it.id]; return v && v !== 'x' ? n - Number(v) + 1 : 0; };
+  const rows = (items, key) => rankItems(items, pts(key, items.length), responses).map(x => {
+    const firsts = responses.filter(r => r[key]?.[x.it.id] === '1').map(r => nameOf(r.id));
+    return {
+      label: x.it.label || x.it.name, n: x.total, tie: x.tie,
+      names: firsts.length ? ['1st choice: ' + firsts.join(', ')] : [],
+      cant: responses.filter(r => r[key]?.[x.it.id] === 'x').map(r => nameOf(r.id)),
+    };
+  });
+  const ds = rows(dates, 'dates'), ls = rows(locations, 'locations');
+  const commit = [['yes', 'Locked in'], ['depends', 'Depends which wins'], ['no', 'Probably out']].map(([id, label]) => {
+    const names = responses.filter(r => r.commit === id).map(r => nameOf(r.id)); return { label, names, n: names.length };
+  });
+  main.innerHTML = head(`${responses.length} of ${voters().length} voters have ranked. More points = more 1st-place votes.`) +
+    (!dates.length && !locations.length ? `<div class="empty">Round 2 finalists haven't been picked yet.</div>` : `
+    <section class="panel"><h2 class="sec-title">Dates</h2>${bars(ds)}${ds.filter(d => d.cant.length).map(d => `<p class="bar-names">Can't make ${esc(d.label)}: ${d.cant.map(esc).join(', ')}</p>`).join('')}</section>
+    <section class="panel"><h2 class="sec-title">Location</h2>${bars(ls)}</section>
+    <section class="panel"><h2 class="sec-title">Commitment</h2>${bars(commit)}</section>
+    <p class="foot">Ties go to the co-captains' votes, then the Captain's.</p>`);
 }
 
-// ---------------------------------------------------------------- TRIP (phase 2/3)
+// ================================================================ TRIP (phase 2/3)
 async function viewTrip() {
   const st = stageOf(S.trip.stage);
-  main.innerHTML = `<section class="page-head"><h1>The Trip</h1><p class="muted">The reference page for once it's booked.</p></section>
-    ${S.trip.decision ? decisionCard() : `<div class="card empty">Dates and location aren't locked yet. We're in <b>${esc(st.label)}</b>.</div>`}
-    ${S.trip.notes ? `<section class="card"><h3>📌 From the Captain</h3><div class="notes">${esc(S.trip.notes)}</div></section>` : ''}
-    <section class="card coming"><h3>Phase 2: Booking <span class="tag">coming soon</span></h3>
-      <ul><li>Booking checklist: lodging, tee times, carts, dinners</li><li>Cost per person for each item</li></ul></section>
-    <section class="card coming"><h3>Phase 3: On the trip <span class="tag">coming soon</span></h3>
-      <ul><li>Itinerary, addresses and tee times</li><li>Travel arrivals and carpools</li><li>Pairings and Ryder Cup-style teams</li><li>Live scoring, skins and side bets</li><li>Trip history and champions</li></ul></section>`;
+  main.innerHTML = `<header class="ph"><h1>The Trip</h1><p class="sub">Your reference page once it's booked.</p></header>
+    ${S.trip.decision ? decisionCard() : `<div class="empty">Dates and location aren't locked yet. We're in <b>${esc(st.label)}</b>.</div>`}
+    ${S.trip.notes ? `<section class="panel"><h2 class="sec-title">From the Captain</h2><div class="notes">${esc(S.trip.notes)}</div></section>` : ''}
+    <section class="panel soon"><div class="panel-h"><h3>Phase 2 · Booking</h3><span class="badge">Soon</span></div>
+      <ul class="bul"><li>Booking checklist: lodging, tee times, carts, dinners</li><li>Cost per person for each item</li></ul></section>
+    <section class="panel soon"><div class="panel-h"><h3>Phase 3 · On the trip</h3><span class="badge">Soon</span></div>
+      <ul class="bul"><li>Itinerary, addresses and tee times</li><li>Travel arrivals and carpools</li><li>Pairings and Ryder Cup-style teams</li><li>Live scoring, skins and side bets</li><li>Trip history and champions</li></ul></section>`;
 }
 
-// ---------------------------------------------------------------- ADMIN
+// ================================================================ ADMIN
 async function viewAdmin() {
   if (!store.currentUser()) {
-    main.innerHTML = `<section class="page-head"><h1>Captain's Office</h1></section><div class="card empty">
-      <p>Captain and co-captains only. Everyone else: nothing to see here, go hit the range (Gnome).</p>
-      ${store.mode === 'demo'
-        ? `<p class="banner">Demo mode (Firebase not connected yet). Sign-in is simulated.</p>
-           <button class="btn" id="in-cap">Sign in as Captain</button> <button class="btn ghost" id="in-co">Sign in as Co-captain</button>`
-        : `<form id="login" class="login">
-             <label class="field"><span>Name</span><input name="name" placeholder="Schro" autocomplete="username" required></label>
+    main.innerHTML = `<header class="ph"><h1>Captain login</h1><p class="sub">Captains only. Everyone else: go hit the range (Gnome).</p></header>
+      <section class="panel login">
+      ${store.mode === 'local'
+        ? `<div class="note">Local mode: Firebase isn't connected, so sign-in is simulated.</div>
+           <button class="btn block" id="in-cap">Sign in as Captain</button><button class="btn tint block" id="in-co">Sign in as Co-Captain</button>`
+        : `<form id="login" class="form">
+             <label class="field"><span>Name</span><input name="name" placeholder="Schro" autocomplete="username" autocapitalize="none" required></label>
              <label class="field"><span>Password</span><input name="pw" type="password" autocomplete="current-password" required></label>
-             <button class="btn" type="submit">Sign in</button></form>`}</div>`;
-    if (store.mode === 'demo') {
+             <button class="btn block" type="submit">Sign in</button></form>`}</section>`;
+    if (store.mode === 'local') {
       $('#in-cap').onclick = async () => { await store.signIn('', '', 'captain'); route(); };
       $('#in-co').onclick = async () => { await store.signIn('', '', 'cocaptain'); route(); };
     } else {
@@ -489,146 +695,148 @@ async function viewAdmin() {
     }
     return;
   }
-  const signOut = `<button class="link" id="out">Sign out</button>`;
-  if (!store.isCrew()) {
-    main.innerHTML = `<section class="page-head"><h1>Captain's Office</h1></section><div class="card">
-      <p>Signed in as ${esc((store.currentUser().email || "").split("@")[0] || store.currentUser().displayName)}, but this account isn't a captain yet.</p>
-      <p>To grant access, the Captain adds a document in Firestore: collection <code>roles</code>, document ID <code>${esc(store.uid())}</code>, with a string field <code>role</code> = <code>captain</code> or <code>cocaptain</code>.</p>${signOut}</div>`;
-    $('#out').onclick = async () => { await store.signOut(); route(); };
-    return;
+  const account = `<div class="sec">Account</div><section class="panel"><div class="list"><div class="row"><div class="grow"><b>Signed in as ${esc(store.loginName())}</b><span class="sub">${C.realCap ? 'Captain' : store.isCrew() ? 'Co-Captain' : 'No role yet'}</span></div><button class="btn plain sm" id="out">Sign out</button></div></div></section>`;
+  if (!C.realCap && !store.isCrew()) {
+    main.innerHTML = `<header class="ph"><h1>Almost there</h1></header><section class="panel"><p>This login isn't a captain yet. In Firestore, add a document to the <code>roles</code> collection with ID <code>${esc(store.uid())}</code> and a string field <code>role</code> set to <code>captain</code> or <code>cocaptain</code>.</p></section>${account}`;
+    return bindCommon();
   }
-  const round = roundForStage(S.trip.stage) || 1;
-  const responses = await store.getResponses(round);
-  const done = new Set(responses.map(r => r.id));
-  const waiting = activePlayers().filter(p => !done.has(p.id));
-  const url = location.href.split('#')[0] + '#/survey';
-  const dl = S.trip.deadlines?.['r' + round];
-  const nudge = `⛳ ${CONFIG.tripName} ${round === 1 ? 'Round 1 survey' : 'Round 2 finals vote'} is open!${dl ? ` Due ${fmtDate(dl)}.` : ''}\nStill waiting on: ${waiting.map(p => p.display).join(', ') || 'nobody 🎉'}\n${url}`;
-  const trackerCard = `<section class="card"><h3>📣 Round ${round}: who's answered (${done.size}/${activePlayers().length})</h3>
-      <div class="chips">${activePlayers().map(p => `<span class="chip ${done.has(p.id) ? 'yes' : 'no'}">${done.has(p.id) ? '✅' : '⏳'} ${esc(p.display)}</span>`).join('')}</div>
-      <label class="field"><span>Group chat nudge</span><textarea id="nudge" rows="4">${esc(nudge)}</textarea></label>
-      <button class="btn sm" id="copy-nudge">Copy nudge</button></section>`;
-
-  if (!store.isCaptain()) {
-    main.innerHTML = `<section class="page-head"><h1>Co-captain's Office</h1><p class="muted">🎖️ You can see every answer, budgets included, on the <a href="#/results">Results</a> page. ${signOut}</p></section>${trackerCard}`;
-    bindCommon();
-    return;
+  if (!C.cap) {
+    main.innerHTML = C.realCap
+      ? `<header class="ph"><span class="eyebrow">${C.mode === 'demo' ? 'Demo sandbox' : 'Member mode'}</span><h1>${C.mode === 'demo' ? `Viewing as ${esc(me()?.display)}` : 'Member mode'}</h1><p class="sub">${C.mode === 'demo' ? 'Switch "View as" back to Captain (admin) for the controls.' : 'You\'re seeing the app as a voting member. Tap Admin at the top to get the controls back.'}</p></header>${account}`
+      : `<header class="ph"><span class="eyebrow">Co-Captain</span><h1>Office</h1><p class="sub">You see every answer, budgets included, on Results.</p></header>${await trackerPanel()}${account}`;
+    return bindCommon();
   }
 
   const t = S.trip;
-  const r1 = round === 1 ? responses : await store.getResponses(1);
-  const dateScore = id => r1.reduce((a, r) => a + ({ yes: 2, maybe: 1 }[r.answers?.dates?.[id]] || 0), 0);
-  const cantCount = id => r1.filter(r => r.answers?.dates?.[id] === 'no').length;
-  const locPicks = id => r1.filter(r => (r.answers?.places || []).includes(id)).length;
-  const nominations = r1.filter(r => r.answers?.nominate).map(r => `${playerName(r.id)}: ${r.answers.nominate}`);
+  const r1 = (await store.getResponses(1)).filter(r => byId(r.id) && isVoter(byId(r.id)));
+  const dateRank = rankItems(t.dateWindows, (w, r) => ({ yes: 2, maybe: 1 }[r.answers?.dates?.[w.id]] || 0), r1);
+  const cant = id => r1.filter(r => r.answers?.dates?.[id] === 'no').length;
+  const locRank = rankItems(t.locationOptions, (l, r) => ((r.answers?.places || []).includes(l.id) ? 1 : 0), r1);
+  const nominations = r1.filter(r => r.answers?.nominate).map(r => `${nameOf(r.id)}: ${r.answers.nominate}`);
   const toLocal = iso => iso ? new Date(new Date(iso).getTime() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 16) : '';
+  const check = (name, value, checked, label, meta, tie) => `<label class="row check"><input type="checkbox" name="${name}" value="${esc(value)}" ${checked ? 'checked' : ''}><span class="box">${icon('check')}</span><div class="grow"><b>${esc(label)}</b><span class="sub">${meta} ${tieTag(tie)}</span></div></label>`;
 
   main.innerHTML = `
-    <section class="page-head"><h1>👑 Captain's Office</h1><p class="muted">Signed in as ${esc((store.currentUser().email || "").split("@")[0] || store.currentUser().displayName)}. ${signOut}</p></section>
+    <header class="ph"><span class="eyebrow">${store.inSandbox() ? 'Demo sandbox' : 'Admin'}</span><h1>Captain's Office</h1></header>
 
-    <section class="card"><h3>1. Stage</h3>
-      <div class="stage-btns">${STAGES.map(s => `<button class="stage-btn ${s.id === t.stage ? 'on' : ''}" data-stage="${s.id}"><small>Phase ${s.phase}</small>${esc(s.label)}</button>`).join('')}</div>
-      <div class="two">
-        <label class="field"><span>Round 1 deadline</span><input type="datetime-local" id="dl-r1" value="${toLocal(t.deadlines?.r1)}"></label>
-        <label class="field"><span>Round 2 deadline</span><input type="datetime-local" id="dl-r2" value="${toLocal(t.deadlines?.r2)}"></label>
-      </div><button class="btn sm" id="save-dl">Save deadlines</button></section>
+    <div class="sec">Stage</div>
+    <section class="panel">
+      <div class="stages">${STAGES.map(s => `<button class="stage ${s.id === t.stage ? 'on' : ''}" data-stage="${s.id}"><small>Phase ${s.phase}</small>${esc(s.label)}</button>`).join('')}</div>
+      <div class="two"><label class="field"><span>Round 1 deadline</span><input type="datetime-local" id="dl-r1" value="${toLocal(t.deadlines?.r1)}"></label>
+        <label class="field"><span>Round 2 deadline</span><input type="datetime-local" id="dl-r2" value="${toLocal(t.deadlines?.r2)}"></label></div>
+      <button class="btn tint sm" id="save-dl">Save deadlines</button>
+    </section>
 
-    ${trackerCard}
+    ${await trackerPanel()}
 
-    <section class="card"><h3>2. Pick Round 2 finalists</h3>
-      <p class="muted">After Round 1, check 2–3 dates and 2–3 locations, save, then move the stage to Round 2. Score: ✅ = 2, 🤔 = 1.</p>
-      <div class="two"><div><h4>Dates</h4>${[...t.dateWindows].sort((a, b) => dateScore(b.id) - dateScore(a.id)).map(w => `<label class="check"><input type="checkbox" name="fd" value="${esc(w.id)}" ${t.finalists.dates.includes(w.id) ? 'checked' : ''}> ${esc(w.label)} <span class="muted">score ${dateScore(w.id)}, ${cantCount(w.id)} can't</span></label>`).join('')}</div>
-      <div><h4>Locations</h4>${[...t.locationOptions].sort((a, b) => locPicks(b.id) - locPicks(a.id)).map(l => `<label class="check"><input type="checkbox" name="fl" value="${esc(l.id)}" ${t.finalists.locations.includes(l.id) ? 'checked' : ''}> ${esc(l.name)} <span class="muted">${locPicks(l.id)} picks</span></label>`).join('')}
-        ${nominations.length ? `<h4>Nominations</h4><ul class="quotes">${nominations.map(n => `<li>${esc(n)}</li>`).join('')}</ul><p class="muted">Add a nomination under section 5 to make it eligible.</p>` : ''}</div></div>
-      <button class="btn sm" id="save-fin">Save finalists</button></section>
+    <div class="sec">Round 2 finalists</div>
+    <section class="panel"><p class="q-help">Pick 2–3 of each after Round 1, then open Round 2. Voters only. Dates score ✅ 2, 🤔 1.</p>
+      <h4 class="mini">Dates</h4><div class="list">${dateRank.map(x => check('fd', x.it.id, t.finalists.dates.includes(x.it.id), x.it.label, `Score ${x.total} · ${cant(x.it.id)} can't`, x.tie)).join('')}</div>
+      <h4 class="mini">Locations</h4><div class="list">${locRank.map(x => check('fl', x.it.id, t.finalists.locations.includes(x.it.id), x.it.name, `${x.total} picks`, x.tie)).join('')}</div>
+      ${nominations.length ? `<h4 class="mini">Nominations</h4><ul class="quotes">${nominations.map(n => `<li>${esc(n)}</li>`).join('')}</ul><p class="q-help">Add one under Locations below to make it eligible.</p>` : ''}
+      <button class="btn tint sm" id="save-fin">Save finalists</button></section>
 
-    <section class="card"><h3>3. Lock it in</h3>
-      <div class="two">
-        <label class="field"><span>Dates</span><select id="dec-date"><option value="">-</option>${t.dateWindows.map(w => `<option value="${esc(w.id)}" ${t.decision?.dateId === w.id ? 'selected' : ''}>${esc(w.label)}</option>`).join('')}</select></label>
-        <label class="field"><span>Location</span><select id="dec-loc"><option value="">-</option>${t.locationOptions.map(l => `<option value="${esc(l.id)}" ${t.decision?.locationId === l.id ? 'selected' : ''}>${esc(l.name)}</option>`).join('')}</select></label>
-      </div>
-      <label class="field"><span>Note (e.g. "3 nights, leaving Thursday")</span><input id="dec-note" value="${esc(t.decision?.note || '')}"></label>
-      <button class="btn sm" id="lock">🔒 Lock it in</button> ${t.decision ? '<button class="btn sm ghost" id="unlock">Clear decision</button>' : ''}</section>
+    <div class="sec">Lock it in</div>
+    <section class="panel">
+      <div class="two"><label class="field"><span>Dates</span><select id="dec-date"><option value="">Choose…</option>${t.dateWindows.map(w => `<option value="${esc(w.id)}" ${t.decision?.dateId === w.id ? 'selected' : ''}>${esc(w.label)}</option>`).join('')}</select></label>
+        <label class="field"><span>Location</span><select id="dec-loc"><option value="">Choose…</option>${t.locationOptions.map(l => `<option value="${esc(l.id)}" ${t.decision?.locationId === l.id ? 'selected' : ''}>${esc(l.name)}</option>`).join('')}</select></label></div>
+      <label class="field"><span>Note</span><input id="dec-note" placeholder="3 nights, leaving Thursday" value="${esc(t.decision?.note || '')}"></label>
+      <div class="btns"><button class="btn sm" id="lock">${icon('lock')}Lock it in</button>${t.decision ? '<button class="btn plain sm" id="unlock">Clear decision</button>' : ''}</div></section>
 
-    <section class="card"><h3>4. Date windows</h3>
-      <div id="windows">${t.dateWindows.map(w => `<div class="edit-row"><input class="w-label" data-id="${esc(w.id)}" value="${esc(w.label)}"><button class="btn sm ghost del-row">✕</button></div>`).join('')}</div>
-      <button class="btn sm ghost" id="add-window">+ Add window</button> <button class="btn sm ghost" id="reset-windows">Reset to June–July defaults</button>
-      <button class="btn sm" id="save-windows">Save windows</button></section>
+    <div class="sec">Date windows</div>
+    <section class="panel"><div id="windows">${t.dateWindows.map(w => `<div class="edit-row"><input class="w-label" data-id="${esc(w.id)}" value="${esc(w.label)}"><button class="x del-row" aria-label="Remove">×</button></div>`).join('')}</div>
+      <div class="btns"><button class="btn plain sm" id="add-window">+ Add window</button><button class="btn plain sm" id="reset-windows">Reset to June–July</button><button class="btn tint sm" id="save-windows">Save</button></div></section>
 
-    <section class="card"><h3>5. Location options</h3>
-      <div id="locs">${t.locationOptions.map(l => locRow(l)).join('')}</div>
-      <button class="btn sm ghost" id="add-loc">+ Add location</button> <button class="btn sm" id="save-locs">Save locations</button></section>
+    <div class="sec">Locations</div>
+    <section class="panel"><div id="locs">${t.locationOptions.map(l => locRow(l)).join('')}</div>
+      <div class="btns"><button class="btn plain sm" id="add-loc">+ Add location</button><button class="btn tint sm" id="save-locs">Save</button></div></section>
 
-    <section class="card"><h3>6. Roster</h3>
-      <div class="roster-admin">${S.players.map(p => `<div class="edit-row">${avatar(p, 'xs')}<span>${esc(p.display)} ${p.active === false ? '<span class="tag">removed</span>' : ''}</span><button class="btn sm ghost edit-p" data-id="${esc(p.id)}">Edit</button></div>`).join('') || '<p class="muted">Empty.</p>'}</div>
-      <button class="btn sm" id="add-p">+ Add player</button>
-      <label class="btn sm ghost file">Import roster JSON<input type="file" id="import" accept=".json,application/json" hidden></label>
-      <button class="btn sm ghost" id="export">Export roster JSON</button></section>
+    <div class="sec">Roster & membership</div>
+    <section class="panel"><div class="list">${S.players.map(p => `<button class="row tap edit-p" data-id="${esc(p.id)}">${avatar(p, 'sm')}<div class="grow"><b>${esc(p.display)}${p.active === false ? ' <span class="badge">Removed</span>' : ''}</b><span class="sub">${esc(TIERS[tierOf(p)].label)}</span></div>${icon('chevron', 'chev')}</button>`).join('') || '<p class="sub">Empty.</p>'}</div>
+      <div class="btns"><button class="btn tint sm" id="add-p">+ Add player</button>
+      ${store.inSandbox() ? '' : `<label class="btn plain sm">Import roster JSON<input type="file" id="import" accept=".json,application/json" hidden></label><button class="btn plain sm" id="export">Export</button>`}</div></section>
 
-    <section class="card"><h3>7. Card edit log</h3><div id="edits"><p class="muted">Loading…</p></div></section>
+    <div class="sec">Card edit log</div>
+    <section class="panel"><div id="edits"><p class="sub">Loading…</p></div></section>
 
-    <section class="card"><h3>8. Trip notes</h3><p class="muted">Shown on the Trip page.</p>
-      <textarea id="notes" rows="4">${esc(t.notes || '')}</textarea><button class="btn sm" id="save-notes">Save notes</button></section>`;
+    <div class="sec">Trip notes</div>
+    <section class="panel"><textarea id="notes" rows="4" placeholder="Shown on the Trip page">${esc(t.notes || '')}</textarea><div class="btns"><button class="btn tint sm" id="save-notes">Save</button></div></section>
+    ${account}`;
 
   bindCommon();
-  const save = async (patch, msg = 'Saved') => { await store.saveTrip(patch); toast(msg); route(); };
-  $$('.stage-btn').forEach(b => b.onclick = () => save({ stage: b.dataset.stage }, 'Stage: ' + stageOf(b.dataset.stage).label));
+  const save = async (patch, msg = 'Saved') => { try { await store.saveTrip(patch); toast(msg); route(); } catch (e) { toast('Save failed: ' + e.message); } };
+  $$('.stage').forEach(b => b.onclick = () => save({ stage: b.dataset.stage }, 'Stage: ' + stageOf(b.dataset.stage).label));
   $('#save-dl').onclick = () => save({ deadlines: { r1: $('#dl-r1').value ? new Date($('#dl-r1').value).toISOString() : null, r2: $('#dl-r2').value ? new Date($('#dl-r2').value).toISOString() : null } });
   $('#save-fin').onclick = () => save({ finalists: { dates: $$('input[name=fd]:checked').map(i => i.value), locations: $$('input[name=fl]:checked').map(i => i.value) } }, 'Finalists saved');
   $('#lock').onclick = () => {
     if (!$('#dec-date').value || !$('#dec-loc').value) return toast('Pick dates and a location');
-    save({ decision: { dateId: $('#dec-date').value, locationId: $('#dec-loc').value, note: $('#dec-note').value.trim() }, stage: 'locked' }, 'Locked in 🔒');
+    save({ decision: { dateId: $('#dec-date').value, locationId: $('#dec-loc').value, note: $('#dec-note').value.trim() }, stage: 'locked' }, 'Locked in');
   };
   $('#unlock') && ($('#unlock').onclick = () => save({ decision: null }));
   const delRows = () => $$('.del-row').forEach(b => b.onclick = () => b.closest('.edit-row').remove());
   delRows();
-  $('#add-window').onclick = () => { $('#windows').insertAdjacentHTML('beforeend', `<div class="edit-row"><input class="w-label" data-id="" placeholder="e.g. Fri Aug 6 – Sun Aug 8"><button class="btn sm ghost del-row">✕</button></div>`); delRows(); };
+  $('#add-window').onclick = () => { $('#windows').insertAdjacentHTML('beforeend', `<div class="edit-row"><input class="w-label" data-id="" placeholder="Fri Aug 6 – Sun Aug 8"><button class="x del-row">×</button></div>`); delRows(); };
   $('#reset-windows').onclick = () => confirm('Replace all date windows with the June–July defaults?') && save({ dateWindows: defaultDateWindows(CONFIG.tripYear) });
   $('#save-windows').onclick = () => save({ dateWindows: $$('.w-label').filter(i => i.value.trim()).map(i => ({ id: i.dataset.id || slug(i.value), label: i.value.trim() })) });
   $('#add-loc').onclick = () => { $('#locs').insertAdjacentHTML('beforeend', locRow({ id: '', name: '', region: 'nominated' })); delRows(); };
   $('#save-locs').onclick = () => save({ locationOptions: $$('#locs .edit-row').map(r => ({ id: r.dataset.id || slug($('.l-name', r).value), name: $('.l-name', r).value.trim(), region: $('.l-region', r).value })).filter(l => l.name) });
   $('#save-notes').onclick = () => save({ notes: $('#notes').value });
-  $('#add-p').onclick = () => editCardModal({ active: true, stats: [] }, true);
-  $$('.edit-p').forEach(b => b.onclick = () => editCardModal(S.players.find(p => p.id === b.dataset.id)));
-  $('#import').onchange = async e => {
+  $('#add-p').onclick = () => editCardSheet({ active: true, stats: [], tier: 'nonvoting' }, true);
+  $$('.edit-p').forEach(b => b.onclick = () => editCardSheet(byId(b.dataset.id)));
+  $('#import') && ($('#import').onchange = async e => {
     const file = e.target.files[0]; if (!file) return;
     try {
       const list = JSON.parse(await file.text());
-      for (const p of list) { const { id, ...rest } = p; await store.savePlayer(id || slug(p.display), rest); }
+      for (const p of list) { const { id, ...rest } = p; const pid = id || slug(p.display); await store.savePlayer(pid, { ...rest, tier: rest.tier || tierOf({ id: pid }) }); }
       toast(`Imported ${list.length} players`); route();
     } catch (err) { toast('Import failed: ' + err.message); }
-  };
-  $('#export').onclick = () => {
+  });
+  $('#export') && ($('#export').onclick = () => {
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([JSON.stringify(S.players, null, 2)], { type: 'application/json' }));
     a.download = 'roster-backup.json'; a.click();
-  };
+  });
   renderEdits();
+}
+
+async function trackerPanel() {
+  const round = roundForStage(S.trip.stage) || 1;
+  const done = new Set((await store.getResponses(round)).map(r => r.id));
+  const waiting = voters().filter(p => !done.has(p.id));
+  const url = location.href.split('#')[0] + '#/survey';
+  const dl = S.trip.deadlines?.['r' + round];
+  const nudge = `⛳ ${CONFIG.tripName}: ${round === 1 ? 'Round 1 survey' : 'Round 2 finals vote'} is open!${dl ? ` Due ${fmtDate(dl)}.` : ''}\nStill waiting on: ${waiting.map(p => p.display).join(', ') || 'nobody 🎉'}\n${url}`;
+  return `<div class="sec">Round ${round} check-in</div><section class="panel">
+    <div class="faces">${voters().map(p => face(p, done.has(p.id))).join('')}</div>
+    ${round === 1 && nonVoters().length ? `<div class="sec inset">Non-voting RSVPs</div><div class="faces">${nonVoters().map(p => face(p, done.has(p.id))).join('')}</div>` : ''}
+    <label class="field"><span>Group chat nudge</span><textarea id="nudge" rows="4">${esc(nudge)}</textarea></label>
+    <button class="btn tint sm" id="copy-nudge">Copy nudge</button></section>`;
 }
 
 function locRow(l) {
   return `<div class="edit-row" data-id="${esc(l.id)}"><input class="l-name" value="${esc(l.name)}" placeholder="Place">
     <select class="l-region">${Object.entries(REGIONS).map(([k, v]) => `<option value="${k}" ${l.region === k ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select>
-    <button class="btn sm ghost del-row">✕</button></div>`;
+    <button class="x del-row" aria-label="Remove">×</button></div>`;
 }
 
 function bindCommon() {
-  $('#out') && ($('#out').onclick = async () => { await store.signOut(); route(); });
+  $('#out') && ($('#out').onclick = async () => { await store.signOut(); localStorage.removeItem('golf.mode'); route(); });
   $('#copy-nudge') && ($('#copy-nudge').onclick = async () => {
     try { await navigator.clipboard.writeText($('#nudge').value); toast('Copied. Go nag the group chat.'); }
-    catch { $('#nudge').select(); toast('Select + copy the text'); }
+    catch { $('#nudge').select(); toast('Select and copy the text'); }
   });
 }
 
 async function renderEdits() {
-  const edits = (await store.listEdits()).sort((a, b) => b.at.localeCompare(a.at));
   const el = $('#edits'); if (!el) return;
-  if (!edits.length) { el.innerHTML = '<p class="muted">No edits yet.</p>'; return; }
+  const edits = (await store.listEdits()).sort((a, b) => b.at.localeCompare(a.at));
+  if (!edits.length) { el.innerHTML = '<p class="sub">No edits yet.</p>'; return; }
+  const show = v => typeof v === 'object' ? (v || []).map(s => `${s.label}: ${s.value}`).join('; ') : v;
   el.innerHTML = edits.map(e => {
     const changed = Object.keys(e.after || {}).filter(k => JSON.stringify(e.after[k]) !== JSON.stringify(e.before?.[k]));
-    return `<div class="edit-log"><div><b>${esc(playerName(e.editor))}</b> edited <b>${esc(playerName(e.playerId))}</b>'s card <span class="muted">${esc(fmtDate(e.at))}</span></div>
-      <div class="muted">${changed.map(k => `${esc(k)}: “${esc(typeof e.before?.[k] === 'object' ? JSON.stringify(e.before[k]) : e.before?.[k])}” → “${esc(typeof e.after[k] === 'object' ? JSON.stringify(e.after[k]) : e.after[k])}”`).join('<br>') || 'no changes'}</div>
-      <button class="btn sm ghost" data-revert="${esc(e.id)}">↩ Revert</button> <button class="btn sm ghost" data-dismiss="${esc(e.id)}">Dismiss</button></div>`;
+    return `<div class="log"><div><b>${esc(nameOf(e.editor))}</b> edited <b>${esc(nameOf(e.playerId))}</b> <span class="sub">${esc(fmtDate(e.at))}</span></div>
+      <div class="sub">${changed.map(k => `${esc(k)}: “${esc(show(e.before?.[k]))}” → “${esc(show(e.after[k]))}”`).join('<br>') || 'No changes'}</div>
+      <div class="btns"><button class="btn plain sm" data-revert="${esc(e.id)}">Revert</button><button class="btn plain sm" data-dismiss="${esc(e.id)}">Dismiss</button></div></div>`;
   }).join('');
   $$('[data-revert]', el).forEach(b => b.onclick = async () => {
     const e = edits.find(x => x.id === b.dataset.revert);
@@ -637,26 +845,36 @@ async function renderEdits() {
   $$('[data-dismiss]', el).forEach(b => b.onclick = async () => { await store.deleteEdit(b.dataset.dismiss); renderEdits(); });
 }
 
-// ---------------------------------------------------------------- router
+// ================================================================ router
 const routes = { '': viewHome, roster: viewRoster, survey: viewSurvey, results: viewResults, trip: viewTrip, admin: viewAdmin };
 
 async function route() {
   const name = location.hash.replace(/^#\/?/, '').split('?')[0];
-  $$('nav a').forEach(a => a.classList.toggle('on', a.getAttribute('href') === '#/' + name));
   try {
+    C.realCap = store.isCaptain();
+    C.mode = C.realCap ? (localStorage.getItem('golf.mode') || 'admin') : null;
+    C.viewAs = localStorage.getItem('golf.viewAs') || 'admin';
+    store.setSandbox(C.mode === 'demo');
+    if (C.mode === 'demo' && store.sandboxEmpty()) await seedSandbox();
     await load();
-    renderWho();
+    computeRoles();
+    renderChrome();
     await (routes[name] || viewHome)();
   } catch (err) {
     console.error(err);
-    main.innerHTML = `<div class="card empty"><h2>Shanked it.</h2><p>${esc(err.message)}</p></div>`;
+    main.innerHTML = `<div class="empty"><h2>Shanked it.</h2><p class="sub">${esc(err.message)}</p></div>`;
   }
+  document.body.classList.toggle('sandbox', C.mode === 'demo');
   window.scrollTo(0, 0);
 }
+
+// App feel: no pinch or double-tap zoom.
+document.addEventListener('gesturestart', e => e.preventDefault());
+document.addEventListener('dblclick', e => e.preventDefault(), { passive: false });
 
 window.addEventListener('hashchange', route);
 (async () => {
   try { await store.init(); } catch (err) { console.error(err); toast('Could not connect to the database'); }
-  document.body.classList.toggle('demo', store.mode === 'demo');
+  document.body.classList.toggle('localmode', store.mode === 'local');
   await route();
 })();
