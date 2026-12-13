@@ -21,6 +21,7 @@ Warming up → Round 1: Big Survey → Picking finalists → Round 2: Finals vot
    - *Basics:* are you in, handicap
    - *When:* availability for each Thu–Sun weekend in June–July 2027, acceptable trip lengths (2/3/4 nights), Thu vs Fri departure
    - *Where:* interest in Midwest / Southeast / fly-to, pick from the starter list, nominate a spot, drive vs fly, max drive time
+   - *Email 🔒 (required, everyone incl. RSVPs):* stored with the private budget answers. Only co-captains see the list, on Results → Round 1, with a copy-all button.
    - *Money 🔒:* budget brackets for lodging, golf, travel, food & fun. **Private**: only the Captain and co-captains see individuals; everyone else sees anonymous totals
    - *Golf:* rounds per day, course quality vs value, walk vs ride
    - *Off the course:* house/resort/hotel, sleeping arrangements, extras, hot takes
