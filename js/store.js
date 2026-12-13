@@ -1,20 +1,21 @@
 // Data layer. Uses Firebase (Firestore + name/password sign-in for captains) when configured,
-// otherwise a localStorage "demo mode" so the app can be previewed with no setup.
+// otherwise everything is kept in this browser's localStorage ("local" mode).
+// The Captain's Demo mode switches to a separate localStorage sandbox so the real trip is never touched.
 //
 // Collections
 //   trip/state            stage, deadlines, date windows, location options, finalists, decision, notes
 //   trip/budgetSummary    anonymous budget tallies (written by Captain / co-captains)
-//   players/{id}          roster trading cards
+//   players/{id}          roster cards (tier: captain | cocaptain | voting | nonvoting)
 //   edits/{id}            log of honor-system card edits (before/after) so the Captain can revert
-//   responses_r1/{player} Round 1 answers (public)
-//   responses_r2/{player} Round 2 rankings (public)
+//   responses_r1/{player} Round 1 answers (non-voters: RSVP only)
+//   responses_r2/{player} Round 2 rankings
 //   budgets/{player}      Round 1 budget answers (only Captain + co-captains can read)
-//   roles/{uid}           { role: "captain" | "cocaptain", name } — created by hand in the Firebase console
+//   roles/{uid}           { role: "captain" | "cocaptain" } — created by hand in the Firebase console
 import { CONFIG } from './config.js';
 
 const FB_VERSION = '10.12.2';
 const useFirebase = !!(CONFIG.firebase && CONFIG.firebase.apiKey);
-export const mode = useFirebase ? 'firebase' : 'demo';
+export const mode = useFirebase ? 'firebase' : 'local';
 
 let fb = null;
 let user = null;
@@ -22,25 +23,31 @@ let role = null; // null | 'captain' | 'cocaptain'
 
 const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
-// ---------- localStorage backend ----------
-const PREFIX = 'golfdemo/';
-const local = {
-  async get(path) { const v = localStorage.getItem(PREFIX + path); return v ? JSON.parse(v) : null; },
-  async set(path, data, merge = true) {
-    const cur = merge ? (await local.get(path)) || {} : {};
-    localStorage.setItem(PREFIX + path, JSON.stringify({ ...cur, ...data }));
-  },
-  async list(col) {
-    const p = PREFIX + col + '/';
-    const out = [];
-    for (let i = 0; i < localStorage.length; i++) {
-      const k = localStorage.key(i);
-      if (k.startsWith(p) && !k.slice(p.length).includes('/')) out.push({ id: k.slice(p.length), ...JSON.parse(localStorage.getItem(k)) });
-    }
-    return out;
-  },
-  async del(path) { localStorage.removeItem(PREFIX + path); },
-};
+// ---------- localStorage backends ----------
+function makeLocal(PREFIX) {
+  const api = {
+    async get(path) { const v = localStorage.getItem(PREFIX + path); return v ? JSON.parse(v) : null; },
+    async set(path, data, merge = true) {
+      const cur = merge ? (await api.get(path)) || {} : {};
+      localStorage.setItem(PREFIX + path, JSON.stringify({ ...cur, ...data }));
+    },
+    async list(col) {
+      const p = PREFIX + col + '/';
+      const out = [];
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (k.startsWith(p) && !k.slice(p.length).includes('/')) out.push({ id: k.slice(p.length), ...JSON.parse(localStorage.getItem(k)) });
+      }
+      return out;
+    },
+    async del(path) { localStorage.removeItem(PREFIX + path); },
+    clear() { Object.keys(localStorage).filter(k => k.startsWith(PREFIX)).forEach(k => localStorage.removeItem(k)); },
+    isEmpty() { return !Object.keys(localStorage).some(k => k.startsWith(PREFIX)); },
+  };
+  return api;
+}
+const local = makeLocal('golfdemo/');
+const sandbox = makeLocal('golfsandbox/');
 
 // ---------- Firestore backend ----------
 const remote = {
@@ -50,12 +57,20 @@ const remote = {
   async del(path) { await fb.fs.deleteDoc(fb.fs.doc(fb.db, path)); },
 };
 
-let db = local;
+let live = local;  // the real backend
+let db = local;    // what reads/writes go to right now (live or sandbox)
+
+export function setSandbox(on) { db = on ? sandbox : live; }
+export const inSandbox = () => db === sandbox;
+export const clearSandbox = () => sandbox.clear();
+export const sandboxEmpty = () => sandbox.isEmpty();
+// Read from the real backend even while in the sandbox (used to copy the roster in).
+export const listLive = col => live.list(col);
 
 export async function init() {
   if (!useFirebase) {
     role = localStorage.getItem('golfdemo.role') || null;
-    user = role ? { displayName: role === 'captain' ? 'Demo Captain' : 'Demo Co-captain' } : null;
+    user = role ? { displayName: role === 'captain' ? 'schro' : 'co-captain' } : null;
     return;
   }
   const base = `https://www.gstatic.com/firebasejs/${FB_VERSION}`;
@@ -66,13 +81,9 @@ export async function init() {
   ]);
   const app = appMod.initializeApp(CONFIG.firebase);
   fb = { fs, au, db: fs.getFirestore(app), auth: au.getAuth(app) };
-  db = remote;
+  live = db = remote;
   await new Promise(resolve => {
-    const off = au.onAuthStateChanged(fb.auth, async u => {
-      off();
-      await loadRole(u);
-      resolve();
-    });
+    const off = au.onAuthStateChanged(fb.auth, async u => { off(); await loadRole(u); resolve(); });
   });
 }
 
@@ -85,8 +96,9 @@ async function loadRole(u) {
 }
 
 export const currentUser = () => user;
+export const loginName = () => (user?.email || '').split('@')[0] || user?.displayName || '';
 export const isCaptain = () => role === 'captain';
-export const isCrew = () => role === 'captain' || role === 'cocaptain'; // can see full results incl. budgets
+export const isCrew = () => role === 'captain' || role === 'cocaptain';
 export const uid = () => user?.uid || null;
 
 // Captains sign in with a name + password. No real emails: each login is stored in
@@ -118,12 +130,8 @@ export const saveTrip = patch => db.set('trip/state', patch);
 export const getBudgetSummary = () => db.get('trip/budgetSummary');
 export const saveBudgetSummary = s => db.set('trip/budgetSummary', s, false);
 
-export async function getPlayers() {
-  const ps = await db.list('players');
-  return ps.sort((a, b) => (a.order ?? 99) - (b.order ?? 99) || String(a.display).localeCompare(b.display));
-}
+export const getPlayers = () => db.list('players');
 export const savePlayer = (id, data) => db.set('players/' + id, data);
-export const deletePlayer = id => db.del('players/' + id);
 
 // Honor-system edit: write the card, and log before/after so the Captain can undo it.
 export async function editCard(id, before, after, editor) {
@@ -136,7 +144,6 @@ export const deleteEdit = id => db.del('edits/' + id);
 export const getResponses = round => db.list('responses_r' + round);
 export const saveResponse = (round, playerId, data) =>
   db.set(`responses_r${round}/${playerId}`, { ...data, updatedAt: new Date().toISOString() }, false);
-export const clearResponse = (round, playerId) => db.del(`responses_r${round}/${playerId}`);
 
 export const saveBudget = (playerId, data) => db.set('budgets/' + playerId, { ...data, updatedAt: new Date().toISOString() }, false);
 export const listBudgets = () => db.list('budgets');
