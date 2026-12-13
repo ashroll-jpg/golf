@@ -438,3 +438,10 @@ body.onboarding .tabbar, body.onboarding #who { display: none; }
 .welcome-bar { padding: 14px 0 calc(8px + env(safe-area-inset-bottom)); }
 .welcome-bar .foot { margin: 10px 0 0; }
 @media (prefers-reduced-motion: reduce) { .tcard.peek .tcard-in { animation: none; } }
+
+/* Thin loading bar, only when a screen takes a moment. */
+body.busy::before { content: ''; position: fixed; top: 0; left: 0; right: 0; height: 3px; z-index: 100;
+  background: linear-gradient(90deg, transparent, var(--red), transparent); background-size: 40% 100%; background-repeat: no-repeat;
+  animation: busy 1s linear infinite; }
+@keyframes busy { from { background-position: -40% 0; } to { background-position: 140% 0; } }
+body.busy main { opacity: .6; transition: opacity .2s; }

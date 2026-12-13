@@ -1,9 +1,9 @@
-import * as store from './store.js?v=24';
-import { CONFIG } from './config.js?v=24';
+import * as store from './store.js?v=25';
+import { CONFIG } from './config.js?v=25';
 import {
   STAGES, PHASES, REGIONS, ROUND1, ROUND1_QUESTIONS, RSVP_QUESTIONS, DEFAULT_LOCATIONS, defaultDateWindows,
   TIERS, TIER_ORDER, tierOf, isVoter, FAKE_TAKES,
-} from './survey.js?v=24';
+} from './survey.js?v=25';
 
 const main = document.getElementById('main');
 const S = { trip: null, players: [], me: localStorage.getItem('golf.me') };
@@ -953,6 +953,8 @@ const routes = { '': viewHome, roster: viewRoster, survey: viewSurvey, results: 
 
 async function route() {
   const name = location.hash.replace(/^#\/?/, '').split('?')[0];
+  // Only show the loading bar if a screen takes a noticeable moment.
+  const busy = setTimeout(() => document.body.classList.add('busy'), 150);
   try {
     C.realCap = store.isCaptain();
     C.mode = C.realCap ? (localStorage.getItem('golf.mode') || 'admin') : null;
@@ -969,8 +971,11 @@ async function route() {
     console.error(err);
     main.innerHTML = `<div class="empty"><h2>Shanked it.</h2><p class="sub">${esc(err.message)}</p></div>`;
   }
+  clearTimeout(busy); document.body.classList.remove('busy');
   document.body.classList.toggle('sandbox', C.mode === 'demo');
   window.scrollTo(0, 0);
+  // Warm up the other tabs' data in the background so switching is instant.
+  if (!store.inSandbox()) for (const r of [1, 2]) store.getResponses(r).catch(() => {});
 }
 
 // App feel: no pinch or double-tap zoom.
