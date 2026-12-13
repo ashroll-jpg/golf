@@ -6,7 +6,7 @@ A small mobile-friendly site for planning the annual golf trip. It's plain HTML/
 
 | Phase | Status | What it does |
 |---|---|---|
-| 1. Planning | **Built** | Roster, two-round survey, results, Captain controls |
+| 1. Planning | **Built** | Welcome flow, roster, two-round survey, results, Office controls |
 | 2. Booking | Placeholder | Booking checklist, cost per person |
 | 3. Tracking | Placeholder | Itinerary, arrivals, pairings/teams, scoring & bets, trip history |
 
@@ -43,9 +43,10 @@ The Admin page also shows who hasn't answered, with a copy-paste nudge message f
 - **What the group sees:** the Captain shows as a co-captain on every public screen (roster, badges, picker, wording). Captain powers stay behind the Office tab.
 - **After Round 1:** the roster has just two groups, *Co-Captains* and *Members*. For everyone but the co-captains, voter counts, the non-voting RSVP panel and voter-only check-ins are hidden, so nobody can tell who was left out of the finals vote. Before and during Round 1, all tiers show.
 - **Tie-breaks:** every vote counts the same. Tied options are decided by the co-captains' votes, then the Captain's. Results show a "Tie" tag when this happens.
-- **Changing a tier:** the Captain edits a card's *Membership* in Captain → Roster & membership. Starting tiers live in `DEFAULT_TIERS` in `js/survey.js`.
+- **Changing a tier:** the Captain edits a card's *Membership* in Office → Roster & membership. Starting tiers live in `DEFAULT_TIERS` in `js/survey.js`.
 - **Card edits:** open to everyone (honor system), logged for the Captain to revert.
-- **Sign-in:** friends just pick their name. The Captain and co-captains sign in on the Captain tab with a name and password (setup step 3).
+- **Guard rails:** members can save and change answers but can't delete them, and the rules cap text lengths and refuse unexpected fields.
+- **Sign-in:** friends just pick their name. The Captain and co-captains sign in from the "Co-captain login" link with a name and password (setup step 3).
 
 ## Captain modes
 
@@ -60,14 +61,14 @@ Open the site in Safari (iPhone) or Chrome (Android). Tap Share → **Add to Hom
 
 ## Roster privacy
 
-The repo is public, so the roster bios are **not** in the code. They live in Firestore. `private/roster.seed.json` (git-ignored) holds the starting roster and joke stats. Import it once from Admin → Roster → *Import roster JSON*. Use *Export roster JSON* to back it up.
+The repo is public, so the roster bios are **not** in the code. They live in Firestore. `private/roster.seed.json` (git-ignored) holds the starting roster and joke stats. Import it once from Office → Roster & membership → *Import roster JSON*. Use *Export roster JSON* to back it up.
 
 **Photos:** edit a card and set *Photo URL* to any image link, or add the file to the repo at `img/players/<id>.jpg` and set the URL to that path (ids: schro, gnome, co, d, ling, bo, estas, coach, jrob, loge, riles). Files in `img/` are public on GitHub.
 
 ## Setup (one time, ~15 minutes)
 
 1. **Firebase project.** Go to [console.firebase.google.com](https://console.firebase.google.com), add a project (Analytics not needed).
-2. **Firestore.** Build → Firestore Database → Create database (production mode). Then open the *Rules* tab, paste in `firestore.rules`, and Publish.
+2. **Firestore.** Build → Firestore Database → Create database (production mode). Then open the *Rules* tab, paste in `firestore.rules`, and Publish. **Re-paste and Publish whenever `firestore.rules` changes**: the site doesn't deploy rules on its own.
 3. **Captain logins.** Go to Security → Authentication → Get started → Sign-in method, and enable **Email/Password**. Then open the Users tab → **Add user** for each captain:
    - Email: `<name>@<your authDomain>`, all lowercase, e.g. `schro@boats-invitational.firebaseapp.com`, `d@…`, `gnome@…`, `co@…`. No real email is needed; nothing is ever sent.
    - Password: at least 6 characters.
@@ -75,7 +76,7 @@ The repo is public, so the roster bios are **not** in the code. They live in Fir
 4. **Web app config.** Project settings → Your apps → Web (`</>`) → register. Copy `apiKey`, `authDomain`, `projectId` and `appId` into `js/config.js`. (These keys are meant to be public; the rules are what protect the data.)
 5. **GitHub Pages.** In the repo, go to Settings → Pages → Deploy from a branch → `main` / root. The site will be at `https://ashroll-jpg.github.io/golf/`.
 6. **Give the logins their roles.** In Authentication → Users, copy each user's **User UID**. In Firestore → Data, create collection `roles`. Add one document per captain: Document ID = that UID, string field `role` = `captain` (you) or `cocaptain` (D, Gnome, Co). (Signing in before this step also shows your UID.)
-7. **Import the roster** (Admin → Roster), set the Round 1 deadline, click **Round 1**, and send the link to the group chat.
+7. **Import the roster** (Office → Roster & membership), set the Round 1 deadline, click **Round 1**, and send the link to the group chat.
 
 Until step 4 is done, the site runs in **demo mode**: everything works, but data is saved only in your own browser. Good for clicking around.
 
