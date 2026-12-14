@@ -11,7 +11,7 @@
 //   responses_r2/{player} Round 2 rankings
 //   budgets/{player}      Round 1 budget answers (only Captain + co-captains can read)
 //   roles/{uid}           { role: "captain" | "cocaptain" } — created by hand in the Firebase console
-import { CONFIG } from './config.js?v=24';
+import { CONFIG } from './config.js?v=26';
 
 const FB_VERSION = '10.12.2';
 const useFirebase = !!(CONFIG.firebase && CONFIG.firebase.apiKey);
@@ -50,10 +50,33 @@ const local = makeLocal('golfdemo/');
 const sandbox = makeLocal('golfsandbox/');
 
 // ---------- Firestore backend ----------
+// Reads use live listeners: the first read of a document or collection waits for the network,
+// and after that the latest copy is returned instantly and kept up to date in the background.
+// That makes switching tabs immediate. Our own writes show up right away too.
+const watches = new Map();
+function watch(key, subscribe) {
+  let w = watches.get(key);
+  if (!w) {
+    w = { data: undefined };
+    w.ready = new Promise((resolve, reject) => {
+      w.unsub = subscribe(data => { w.data = data; resolve(); }, err => { watches.delete(key); reject(err); });
+    });
+    watches.set(key, w);
+  }
+  return w.ready.then(() => w.data);
+}
+export function stopWatching() { for (const w of watches.values()) w.unsub?.(); watches.clear(); }
+
 const remote = {
-  async get(path) { const s = await fb.fs.getDoc(fb.fs.doc(fb.db, path)); return s.exists() ? s.data() : null; },
+  get(path) {
+    return watch('doc:' + path, (ok, bad) => fb.fs.onSnapshot(fb.fs.doc(fb.db, path), s => ok(s.exists() ? s.data() : null), bad))
+      .then(d => (d ? { ...d } : null));
+  },
   async set(path, data, merge = true) { await fb.fs.setDoc(fb.fs.doc(fb.db, path), data, { merge }); },
-  async list(col) { const s = await fb.fs.getDocs(fb.fs.collection(fb.db, col)); return s.docs.map(d => ({ id: d.id, ...d.data() })); },
+  list(col) {
+    return watch('col:' + col, (ok, bad) => fb.fs.onSnapshot(fb.fs.collection(fb.db, col), s => ok(s.docs.map(d => ({ id: d.id, ...d.data() }))), bad))
+      .then(rows => rows.map(r => ({ ...r })));
+  },
   async del(path) { await fb.fs.deleteDoc(fb.fs.doc(fb.db, path)); },
 };
 
@@ -110,6 +133,7 @@ export async function signIn(name, password, demoRole = 'captain') {
   if (!useFirebase) { localStorage.setItem('golfdemo.role', demoRole); await init(); return; }
   try {
     const cred = await fb.au.signInWithEmailAndPassword(fb.auth, loginEmail(name), password);
+    stopWatching();  // permissions changed: start fresh
     await loadRole(cred.user);
   } catch (e) {
     const code = e.code || '';
@@ -121,6 +145,7 @@ export async function signIn(name, password, demoRole = 'captain') {
 export async function signOut() {
   if (!useFirebase) { localStorage.removeItem('golfdemo.role'); await init(); return; }
   await fb.au.signOut(fb.auth);
+  stopWatching();
   user = null; role = null;
 }
 

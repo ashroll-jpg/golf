@@ -33,20 +33,22 @@ The Admin page also shows who hasn't answered, with a copy-paste nudge message f
 
 ## Membership
 
-| Level | Who | Survey | Results | Controls |
-|---|---|---|---|---|
-| Captain | Schro | Full vote; breaks ties after co-captains | Everything, incl. budgets | All |
-| Co-Captains | D, Co, Gnome | Full vote; break ties first | Everything, incl. budgets | None |
-| Voting Members | Estas, Ling, Riles, Jrob | Full vote | Everything except individual budgets | None |
-| Non-Voting Members | Bo, Coach, Loge, anyone added later | RSVP + dates only, never counted | Same as voting members | None |
+Tiers are a **backend detail only**. Everyone sees one alphabetical roster, the same-looking survey and the same results, with no categories, badges or rank anywhere.
 
-- **What the group sees:** the Captain shows as a co-captain on every public screen (roster, badges, picker, wording). Captain powers stay behind the Office tab.
-- **After Round 1:** the roster has just two groups, *Co-Captains* and *Members*. For everyone but the co-captains, voter counts, the non-voting RSVP panel and voter-only check-ins are hidden, so nobody can tell who was left out of the finals vote. Before and during Round 1, all tiers show.
-- **Tie-breaks:** every vote counts the same. Tied options are decided by the co-captains' votes, then the Captain's. Results show a "Tie" tag when this happens.
+| Tier (hidden) | Who | Survey | Results | Controls |
+|---|---|---|---|---|
+| Captain | Schro | Full vote; breaks ties after co-captains | Everything, incl. budgets and emails | All |
+| Co-Captains | D, Co, Gnome, Jrob | Full vote; break ties first | Everything, incl. budgets and emails | None |
+| Voting Members | Estas, Ling, Riles | Full vote | Public results | None |
+| Non-Voting Members | Bo, Coach, Loge, anyone added later | Short survey (in?, email, dates); never counted in the vote | Public results | None |
+
+- **What the group sees:** no tiers anywhere. Public results show everyone's "Are you in?" and date answers; the vote counts and the non-voting RSVP panel are organizers-only. Public tie tags just say "Tie".
+- **Organizers** (Captain + co-captains) sign in from the "Organizer login" link and see voter-only counts, individual budgets, emails and tie-break details.
+- **Tie-breaks:** every vote counts the same. Tied options are decided by the co-captains' votes, then the Captain's.
 - **Changing a tier:** the Captain edits a card's *Membership* in Office → Roster & membership. Starting tiers live in `DEFAULT_TIERS` in `js/survey.js`.
 - **Card edits:** open to everyone (honor system), logged for the Captain to revert.
 - **Guard rails:** members can save and change answers but can't delete them, and the rules cap text lengths and refuse unexpected fields.
-- **Sign-in:** friends just pick their name. The Captain and co-captains sign in from the "Co-captain login" link with a name and password (setup step 3).
+- **Sign-in:** friends just pick their name. The Captain and co-captains sign in from the "Organizer login" link with a name and password (setup step 3).
 
 ## Captain modes
 

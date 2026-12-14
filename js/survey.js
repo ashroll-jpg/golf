@@ -23,7 +23,7 @@ export const TIER_ORDER = ['captain', 'cocaptain', 'voting', 'nonvoting'];
 export const DEFAULT_TIERS = {
   schro: 'captain',
   d: 'cocaptain', co: 'cocaptain', gnome: 'cocaptain',
-  estas: 'voting', ling: 'voting', riles: 'voting', jrob: 'voting',
+  estas: 'voting', ling: 'voting', riles: 'voting', jrob: 'cocaptain',
   bo: 'nonvoting', coach: 'nonvoting', loge: 'nonvoting',
 };
 export const tierOf = p => (p && (p.tier || DEFAULT_TIERS[p.id])) || 'nonvoting';
@@ -33,11 +33,11 @@ export const isVoter = p => TIERS[tierOf(p)].votes;
 // if still tied, the Captain's vote decides.
 
 export const STAGES = [
-  { id: 'setup',     phase: 1, label: 'Warming up',             blurb: 'The co-captains are setting up the survey. Stretch those hammies.' },
+  { id: 'setup',     phase: 1, label: 'Warming up',             blurb: 'Setting up the survey. Stretch those hammies.' },
   { id: 'r1',        phase: 1, label: 'Round 1: The Big Survey', blurb: 'Everyone fills out the full survey: dates, budget, where, how much golf.' },
-  { id: 'r1_review', phase: 1, label: 'Picking finalists',      blurb: 'Round 1 is closed. The co-captains are narrowing it to 2–3 date and location finalists.' },
+  { id: 'r1_review', phase: 1, label: 'Picking finalists',      blurb: 'Round 1 is closed. Narrowing it to 2–3 date and location finalists.' },
   { id: 'r2',        phase: 1, label: 'Round 2: Finals vote',   blurb: 'Rank the finalist dates and locations.' },
-  { id: 'r2_review', phase: 1, label: 'Final call',             blurb: 'Votes are in. The co-captains are making the call.' },
+  { id: 'r2_review', phase: 1, label: 'Final call',             blurb: 'Votes are in. Making the call.' },
   { id: 'locked',    phase: 1, label: 'Locked in',              blurb: 'Dates and location are set. Booking opens soon.' },
   { id: 'booking',   phase: 2, label: 'Booking',                blurb: 'Lodging, tee times and travel are getting booked.' },
   { id: 'tracking',  phase: 3, label: 'Trip time',              blurb: 'All the details in one place.' },
@@ -105,7 +105,7 @@ export const ROUND1 = [
           { id: 'out', label: 'Out this year (boo)' },
         ] },
       { id: 'email', type: 'email', private: true, required: true, rsvp: true, label: 'Email',
-        help: 'For trip logistics only. Only the co-captains see it.', placeholder: 'you@example.com' },
+        help: 'For trip logistics only. Kept private.', placeholder: 'you@example.com' },
       { id: 'handicap', type: 'text', label: 'Handicap (or an honest description of your game)', placeholder: 'e.g. 14, or "bogey golf with flashes of brilliance"' },
     ],
   },
@@ -136,7 +136,7 @@ export const ROUND1 = [
   },
   {
     section: 'Money 🔒',
-    note: 'Only the co-captains see individual budgets. Everyone else sees anonymous totals.',
+    note: 'Individual budgets stay private. Everyone sees anonymous totals.',
     questions: [
       { id: 'budget', type: 'grid', private: true, label: 'What are you comfortable spending, per person, for the whole trip?', rows: [
         { id: 'lodging', label: '🏠 Lodging', cols: [
