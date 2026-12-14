@@ -1,9 +1,9 @@
-import * as store from './store.js?v=30';
-import { CONFIG } from './config.js?v=30';
+import * as store from './store.js?v=31';
+import { CONFIG } from './config.js?v=31';
 import {
   STAGES, PHASES, REGIONS, ROUND1, ROUND1_QUESTIONS, RSVP_QUESTIONS, DEFAULT_LOCATIONS, defaultDateWindows,
   TIERS, TIER_ORDER, tierOf, isVoter, FAKE_TAKES,
-} from './survey.js?v=30';
+} from './survey.js?v=31';
 
 const main = document.getElementById('main');
 const S = { trip: null, players: [], me: localStorage.getItem('golf.me') };
@@ -28,7 +28,7 @@ const roundForStage = st => (['r1', 'r1_review'].includes(st) ? 1 : ['r2', 'r2_r
 // Membership tiers are a backend detail. The group sees one alphabetical roster with no
 // categories; only organizers (captain + co-captains) see who votes and the full results.
 const hideVoting = () => !C.crew;
-const sortPlayers = ps => ps.sort((a, b) => String(a.display).localeCompare(b.display));
+const sortPlayers = ps => ps.sort((a, b) => TIER_ORDER.indexOf(tierOf(a)) - TIER_ORDER.indexOf(tierOf(b)) || String(a.display).localeCompare(b.display));
 
 const I = {
   home: '<path d="M3 10.2 12 3l9 7.2V20a1 1 0 0 1-1 1h-5.5v-6h-5v6H4a1 1 0 0 1-1-1z"/>',
