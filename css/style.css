@@ -42,7 +42,7 @@ body {
   -webkit-font-smoothing: antialiased; overscroll-behavior-y: none;
   padding-bottom: calc(84px + var(--bottom));
 }
-body.locked { overflow: hidden; }
+body.sheet-open { overflow: hidden; }
 a { color: var(--accent); text-decoration: none; }
 h1, h2, h3, h4 { margin: 0; letter-spacing: -.02em; line-height: 1.15; }
 p { margin: 0 0 10px; }
@@ -302,12 +302,31 @@ textarea { resize: vertical; }
 .row.check .box .ic { width: 14px; height: 14px; stroke-width: 3; }
 .row.check input:checked + .box { background: var(--accent); border-color: var(--accent); color: #fff; }
 .mini { font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--ink-3); margin: 16px 0 4px; }
-.stages { display: flex; gap: 8px; overflow-x: auto; margin: 0 -18px 14px; padding: 2px 18px 4px; scrollbar-width: none; scroll-snap-type: x mandatory; }
-.stages::-webkit-scrollbar { display: none; }
-.stage { flex: none; scroll-snap-align: start; text-align: left; border: 0; background: var(--fill); border-radius: 14px; padding: 10px 14px; cursor: pointer; font: 600 14px var(--font); color: var(--ink); }
-.stage small { display: block; font-size: 11px; font-weight: 600; color: var(--ink-3); }
-.stage.on { background: var(--accent); color: #fff; }
-.stage.on small { color: rgba(255,255,255,.75); }
+/* Office stage control */
+.stage-now { font: 400 26px/1.15 var(--serif); margin: 4px 0 4px; }
+.stage-ctl > .sub { margin: 0 0 14px; }
+.stage-nav { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.stage-nav .btn { min-width: 0; }
+.stage-nav .btn:last-child { flex: 1; max-width: 75%; justify-content: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ic.flip { transform: rotate(180deg); }
+.stage-all { margin-top: 14px; border-top: 1px solid var(--fill); padding-top: 10px; }
+.stage-all summary { cursor: pointer; font-weight: 600; font-size: 14px; color: var(--ink-2); list-style: none; padding: 4px 0; }
+.stage-all summary::-webkit-details-marker { display: none; }
+.stage-all summary::after { content: ' ▾'; }
+.stage-all[open] summary::after { content: ' ▴'; }
+.stage-phase { font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-3); margin: 12px 0 4px; }
+.srow { display: flex; align-items: center; gap: 12px; width: 100%; border: 0; background: none; padding: 9px 4px; border-radius: 12px; cursor: pointer; font: 500 15px var(--font); color: var(--ink-2); text-align: left; }
+.srow:not(:disabled):active { background: var(--fill); }
+.srow b { flex: 1; font-weight: 600; }
+.srow em { font-style: normal; font-size: 12px; font-weight: 700; color: var(--red); }
+.srow .node { width: 22px; height: 22px; flex: none; border-radius: 50%; border: 2px solid var(--fill); background: #fff; display: grid; place-items: center; }
+.srow .node .ic { width: 13px; height: 13px; stroke-width: 3; }
+.srow.done .node { background: var(--green); border-color: var(--green); color: #fff; }
+.srow.now { color: var(--ink); cursor: default; }
+.srow.now .node { border-color: var(--red); box-shadow: 0 0 0 4px var(--red-soft); }
+.srow.now .node::after { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--red); }
+input[type="datetime-local"] { text-align: left; min-height: 48px; }
+input[type="datetime-local"]::-webkit-date-and-time-value { text-align: left; }
 .edit-row { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
 .edit-row select { max-width: 190px; }
 .x { width: 36px; height: 36px; flex: none; border: 0; border-radius: 10px; background: var(--fill); color: var(--ink-2); font-size: 20px; cursor: pointer; }
@@ -374,6 +393,7 @@ textarea { resize: vertical; }
 .sheet-wrap.open .sheet { transform: none; }
 @media (min-width: 640px) { .sheet-wrap { align-items: center; } .sheet { border-radius: 28px; transform: translateY(30px) scale(.98); opacity: 0; transition: all .25s var(--ease); } .sheet-wrap.open .sheet { opacity: 1; } }
 .grabber { width: 38px; height: 5px; border-radius: 99px; background: rgba(0,0,0,.15); margin: 0 auto 14px; }
+.sheet { color: var(--ink); }
 .sheet-title { font: 400 28px/1.1 var(--serif); margin-bottom: 4px; }
 .sheet > .sub { margin-bottom: 12px; }
 .sheet .sec:first-of-type { margin-top: 14px; }
@@ -445,3 +465,10 @@ body.busy::before { content: ''; position: fixed; top: 0; left: 0; right: 0; hei
   animation: busy 1s linear infinite; }
 @keyframes busy { from { background-position: -40% 0; } to { background-position: 140% 0; } }
 body.busy main { opacity: .6; transition: opacity .2s; }
+
+/* iPhone Safari ignores backface-visibility for a face's children, so the front shows through
+   mirrored after a flip. Hide whichever side faces away, switching when the turn passes halfway. */
+.face-f { visibility: visible; transition: visibility 0s .09s; }
+.face-b { visibility: hidden; transition: visibility 0s .09s; }
+.tcard.flipped .face-f { visibility: hidden; }
+.tcard.flipped .face-b { visibility: visible; }

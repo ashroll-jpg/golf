@@ -1,9 +1,9 @@
-import * as store from './store.js?v=26';
-import { CONFIG } from './config.js?v=26';
+import * as store from './store.js?v=29';
+import { CONFIG } from './config.js?v=29';
 import {
   STAGES, PHASES, REGIONS, ROUND1, ROUND1_QUESTIONS, RSVP_QUESTIONS, DEFAULT_LOCATIONS, defaultDateWindows,
   TIERS, TIER_ORDER, tierOf, isVoter, FAKE_TAKES,
-} from './survey.js?v=26';
+} from './survey.js?v=29';
 
 const main = document.getElementById('main');
 const S = { trip: null, players: [], me: localStorage.getItem('golf.me') };
@@ -61,9 +61,9 @@ function sheet(html, bind) {
   wrap.className = 'sheet-wrap';
   wrap.innerHTML = `<div class="sheet" role="dialog"><div class="grabber"></div>${html}</div>`;
   document.body.appendChild(wrap);
-  document.body.classList.add('locked');
+  document.body.classList.add('sheet-open');
   requestAnimationFrame(() => wrap.classList.add('open'));
-  const close = () => { wrap.classList.remove('open'); document.body.classList.remove('locked'); setTimeout(() => wrap.remove(), 250); };
+  const close = () => { wrap.classList.remove('open'); document.body.classList.remove('sheet-open'); setTimeout(() => wrap.remove(), 250); };
   wrap.addEventListener('click', e => { if (e.target === wrap || e.target.closest('[data-close]')) close(); });
   bind?.(wrap, close);
   return close;
@@ -802,10 +802,12 @@ async function viewAdmin() {
     <header class="ph"><span class="eyebrow">${store.inSandbox() ? 'Demo sandbox' : 'Admin'}</span><h1>Captain's Office</h1></header>
 
     <div class="sec">Stage</div>
+    ${stagePanel(t.stage)}
+
+    <div class="sec">Deadlines</div>
     <section class="panel">
-      <div class="stages">${STAGES.map(s => `<button class="stage ${s.id === t.stage ? 'on' : ''}" data-stage="${s.id}"><small>Phase ${s.phase}</small>${esc(s.label)}</button>`).join('')}</div>
-      <div class="two"><label class="field"><span>Round 1 deadline</span><input type="datetime-local" id="dl-r1" value="${toLocal(t.deadlines?.r1)}"></label>
-        <label class="field"><span>Round 2 deadline</span><input type="datetime-local" id="dl-r2" value="${toLocal(t.deadlines?.r2)}"></label></div>
+      <div class="two"><label class="field"><span>Round 1 closes</span><input type="datetime-local" id="dl-r1" value="${toLocal(t.deadlines?.r1)}"></label>
+        <label class="field"><span>Round 2 closes</span><input type="datetime-local" id="dl-r2" value="${toLocal(t.deadlines?.r2)}"></label></div>
       <button class="btn tint sm" id="save-dl">Save deadlines</button>
     </section>
 
@@ -847,7 +849,15 @@ async function viewAdmin() {
 
   bindCommon();
   const save = async (patch, msg = 'Saved') => { try { await store.saveTrip(patch); toast(msg); route(); } catch (e) { toast('Save failed: ' + e.message); } };
-  $$('.stage').forEach(b => b.onclick = () => save({ stage: b.dataset.stage }, 'Stage: ' + stageOf(b.dataset.stage).label));
+  // Changing the stage affects everyone, so always confirm first.
+  $$('[data-stage]').forEach(b => b.onclick = () => {
+    const to = stageOf(b.dataset.stage);
+    if (to.id === t.stage) return;
+    sheet(`<h2 class="sheet-title">Move to “${esc(to.label)}”?</h2>
+      <p class="sub">This changes the trip for everyone right away. ${esc(to.blurb)}</p>
+      <div class="sheet-actions"><button class="btn plain" data-close>Cancel</button><button class="btn" id="go-stage">Move everyone</button></div>`,
+      (w, close) => { $('#go-stage', w).onclick = () => { close(); save({ stage: to.id }, 'Stage: ' + to.label); }; });
+  });
   $('#save-dl').onclick = () => save({ deadlines: { r1: $('#dl-r1').value ? new Date($('#dl-r1').value).toISOString() : null, r2: $('#dl-r2').value ? new Date($('#dl-r2').value).toISOString() : null } });
   $('#save-fin').onclick = () => save({ finalists: { dates: $$('input[name=fd]:checked').map(i => i.value), locations: $$('input[name=fl]:checked').map(i => i.value) } }, 'Finalists saved');
   $('#lock').onclick = () => {
@@ -879,6 +889,26 @@ async function viewAdmin() {
     a.download = 'roster-backup.json'; a.click();
   });
   renderEdits();
+}
+
+// Office stage control: where we are, one-tap next/back, and the full list to jump anywhere.
+function stagePanel(cur) {
+  const idx = Math.max(0, STAGES.findIndex(s => s.id === cur));
+  const now = STAGES[idx], prev = STAGES[idx - 1], next = STAGES[idx + 1];
+  return `<section class="panel stage-ctl">
+    <span class="eyebrow">Phase ${now.phase} · Step ${idx + 1} of ${STAGES.length}</span>
+    <h3 class="stage-now">${esc(now.label)}</h3>
+    <p class="sub">${esc(now.blurb)}</p>
+    <div class="stage-nav">
+      ${prev ? `<button class="btn plain sm" data-stage="${prev.id}">${icon('chevron', 'flip')}Back</button>` : '<span></span>'}
+      ${next ? `<button class="btn sm" data-stage="${next.id}">Next: ${esc(next.label)}${icon('chevron')}</button>` : ''}
+    </div>
+    <details class="stage-all"><summary>All stages</summary>
+      <div class="stage-list">${STAGES.map((s, i) => `${s.phase !== (STAGES[i - 1]?.phase) ? `<div class="stage-phase">Phase ${s.phase} · ${esc(PHASES[s.phase])}</div>` : ''}
+        <button class="srow ${i < idx ? 'done' : i === idx ? 'now' : ''}" data-stage="${s.id}" ${i === idx ? 'disabled' : ''}>
+          <span class="node">${i < idx ? icon('check') : ''}</span><b>${esc(s.label)}</b>${i === idx ? '<em>Current</em>' : ''}</button>`).join('')}</div>
+    </details>
+  </section>`;
 }
 
 async function trackerPanel() {
