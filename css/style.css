@@ -465,3 +465,10 @@ body.busy::before { content: ''; position: fixed; top: 0; left: 0; right: 0; hei
   animation: busy 1s linear infinite; }
 @keyframes busy { from { background-position: -40% 0; } to { background-position: 140% 0; } }
 body.busy main { opacity: .6; transition: opacity .2s; }
+
+/* iPhone Safari ignores backface-visibility for a face's children, so the front shows through
+   mirrored after a flip. Hide whichever side faces away, switching when the turn passes halfway. */
+.face-f { visibility: visible; transition: visibility 0s .09s; }
+.face-b { visibility: hidden; transition: visibility 0s .09s; }
+.tcard.flipped .face-f { visibility: hidden; }
+.tcard.flipped .face-b { visibility: visible; }

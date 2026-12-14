@@ -1,9 +1,9 @@
-import * as store from './store.js?v=28';
-import { CONFIG } from './config.js?v=28';
+import * as store from './store.js?v=29';
+import { CONFIG } from './config.js?v=29';
 import {
   STAGES, PHASES, REGIONS, ROUND1, ROUND1_QUESTIONS, RSVP_QUESTIONS, DEFAULT_LOCATIONS, defaultDateWindows,
   TIERS, TIER_ORDER, tierOf, isVoter, FAKE_TAKES,
-} from './survey.js?v=28';
+} from './survey.js?v=29';
 
 const main = document.getElementById('main');
 const S = { trip: null, players: [], me: localStorage.getItem('golf.me') };
