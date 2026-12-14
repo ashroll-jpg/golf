@@ -11,7 +11,7 @@
 //   responses_r2/{player} Round 2 rankings
 //   budgets/{player}      Round 1 budget answers (only Captain + co-captains can read)
 //   roles/{uid}           { role: "captain" | "cocaptain" } — created by hand in the Firebase console
-import { CONFIG } from './config.js?v=32';
+import { CONFIG } from './config.js?v=33';
 
 const FB_VERSION = '10.12.2';
 const useFirebase = !!(CONFIG.firebase && CONFIG.firebase.apiKey);

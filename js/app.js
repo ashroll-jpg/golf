@@ -1,9 +1,9 @@
-import * as store from './store.js?v=32';
-import { CONFIG } from './config.js?v=32';
+import * as store from './store.js?v=33';
+import { CONFIG } from './config.js?v=33';
 import {
   STAGES, PHASES, REGIONS, ROUND1, ROUND1_QUESTIONS, RSVP_QUESTIONS, DEFAULT_LOCATIONS, defaultDateWindows,
   TIERS, TIER_ORDER, tierOf, isVoter, FAKE_TAKES,
-} from './survey.js?v=32';
+} from './survey.js?v=33';
 
 const main = document.getElementById('main');
 const S = { trip: null, players: [], me: localStorage.getItem('golf.me') };
@@ -369,7 +369,7 @@ function cardHTML(p, statusLabel, statusId) {
   return `<div class="tcard r-${esc(slug(p.rarity || 'common'))}" data-id="${esc(p.id)}"><div class="tcard-in">
     <div class="face-f${photo ? ' has-photo' : ''}">
       ${photo ? `<img class="tc-photo" src="${esc(photo)}" alt="" loading="lazy" decoding="async" onerror="this.parentNode.classList.remove('has-photo');this.remove()">` : ''}
-      <div class="tc-top">${p.role ? `<span class="tc-role">${esc(p.role)}</span>` : '<span></span>'}<span class="hcp">${esc(p.handicap || '–')}<small>HCP</small></span></div>
+      <div class="tc-top"><span></span><span class="hcp">${esc(p.handicap || '–')}<small>HCP</small></span></div>
       ${avatar(p, 'card')}
       ${statusLabel ? `<span class="tc-status s-${statusId}">${esc(statusLabel)}</span>` : ''}
       <div class="tc-name"><b>${esc(p.display)}</b><span>${esc(p.first)} ${esc(p.last)}</span></div>
@@ -379,14 +379,14 @@ function cardHTML(p, statusLabel, statusId) {
     <div class="face-b">
       <div class="tb-head"><b>${esc(p.display)}</b><span>#${esc(p.number ?? '')}</span></div>
       ${stats.length ? `<dl class="tb-stats">${stats.map(s => `<div><dt>${esc(s.label)}</dt><dd>${esc(s.value)}</dd></div>`).join('')}</dl>` : ''}
-      <p class="tb-bio">${esc(p.bio || 'No intel yet.')}</p>
+      ${p.role ? `<p class="tb-role"><span>Position</span>${esc(p.role)}</p>` : ''}
       ${p.hotTake ? `<p class="tb-quote">“${esc(p.hotTake)}”</p>` : ''}
       ${p.walkup ? `<p class="tb-walk">♪ ${esc(p.walkup)}</p>` : ''}
       <button class="btn tint sm edit-card" data-id="${esc(p.id)}">${icon('edit')}Edit card</button>
     </div></div></div>`;
 }
 
-const PUBLIC_FIELDS = ['role', 'handicap', 'bio', 'hotTake', 'walkup', 'photoUrl', 'stats'];
+const PUBLIC_FIELDS = ['role', 'handicap', 'hotTake', 'walkup', 'photoUrl', 'stats'];
 const CAPTAIN_FIELDS = ['display', 'first', 'last', 'hometown', 'rarity', 'number', 'order'];
 
 function editCardSheet(p, isNew = false) {
@@ -407,7 +407,6 @@ function editCardSheet(p, isNew = false) {
       </div>` : ''}
       <div class="group">
         <div class="two">${f('role', 'Role / position')}${f('handicap', 'Handicap')}</div>
-        <label class="field"><span>Scouting report</span><textarea name="bio" rows="3">${esc(p.bio || '')}</textarea></label>
         ${f('hotTake', 'Signature quote')}
         ${f('walkup', 'Walk-up song')}
         ${f('photoUrl', 'Photo link', 'inputmode="url" placeholder="https://…"')}
