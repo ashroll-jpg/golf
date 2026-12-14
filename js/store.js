@@ -11,7 +11,7 @@
 //   responses_r2/{player} Round 2 rankings
 //   budgets/{player}      Round 1 budget answers (only Captain + co-captains can read)
 //   roles/{uid}           { role: "captain" | "cocaptain" } — created by hand in the Firebase console
-import { CONFIG } from './config.js?v=29';
+import { CONFIG } from './config.js?v=30';
 
 const FB_VERSION = '10.12.2';
 const useFirebase = !!(CONFIG.firebase && CONFIG.firebase.apiKey);
@@ -50,16 +50,24 @@ const local = makeLocal('golfdemo/');
 const sandbox = makeLocal('golfsandbox/');
 
 // ---------- Firestore backend ----------
-// Reads use live listeners: the first read of a document or collection waits for the network,
-// and after that the latest copy is returned instantly and kept up to date in the background.
-// That makes switching tabs immediate. Our own writes show up right away too.
+// Reads use live listeners: the first read of a document or collection waits for data (from the
+// phone's offline copy when there is one, otherwise the network), and after that the latest copy is
+// returned instantly and kept up to date in the background. That makes switching tabs immediate.
 const watches = new Map();
+const changeHandlers = new Set();
+// Called when data changes in the background after a screen was drawn (someone else saved, or the
+// server copy replaced the offline copy). The app redraws read-only screens.
+export const onRemoteChange = fn => changeHandlers.add(fn);
 function watch(key, subscribe) {
   let w = watches.get(key);
   if (!w) {
-    w = { data: undefined };
+    w = { data: undefined, loaded: false };
     w.ready = new Promise((resolve, reject) => {
-      w.unsub = subscribe(data => { w.data = data; resolve(); }, err => { watches.delete(key); reject(err); });
+      w.unsub = subscribe((data, local) => {
+        w.data = data;
+        if (w.loaded && !local) changeHandlers.forEach(fn => fn(key));
+        w.loaded = true; resolve();
+      }, err => { watches.delete(key); reject(err); });
     });
     watches.set(key, w);
   }
@@ -67,17 +75,27 @@ function watch(key, subscribe) {
 }
 export function stopWatching() { for (const w of watches.values()) w.unsub?.(); watches.clear(); }
 
+// Writes don't wait for the server: Firestore applies them to the local copy at once (and keeps
+// retrying if the connection drops), so the screen can move on right away. If the server refuses a
+// write, the app is told so it can say so.
+const writeErrorHandlers = new Set();
+export const onWriteError = fn => writeErrorHandlers.add(fn);
+function background(promise) {
+  promise.catch(err => { console.error(err); writeErrorHandlers.forEach(fn => fn(err)); });
+  return new Promise(r => setTimeout(r, 30));  // let the local copy update before redrawing
+}
+
 const remote = {
   get(path) {
-    return watch('doc:' + path, (ok, bad) => fb.fs.onSnapshot(fb.fs.doc(fb.db, path), s => ok(s.exists() ? s.data() : null), bad))
+    return watch('doc:' + path, (ok, bad) => fb.fs.onSnapshot(fb.fs.doc(fb.db, path), s => ok(s.exists() ? s.data() : null, s.metadata.hasPendingWrites), bad))
       .then(d => (d ? { ...d } : null));
   },
-  async set(path, data, merge = true) { await fb.fs.setDoc(fb.fs.doc(fb.db, path), data, { merge }); },
+  set(path, data, merge = true) { return background(fb.fs.setDoc(fb.fs.doc(fb.db, path), data, { merge })); },
   list(col) {
-    return watch('col:' + col, (ok, bad) => fb.fs.onSnapshot(fb.fs.collection(fb.db, col), s => ok(s.docs.map(d => ({ id: d.id, ...d.data() }))), bad))
+    return watch('col:' + col, (ok, bad) => fb.fs.onSnapshot(fb.fs.collection(fb.db, col), s => ok(s.docs.map(d => ({ id: d.id, ...d.data() })), s.metadata.hasPendingWrites), bad))
       .then(rows => rows.map(r => ({ ...r })));
   },
-  async del(path) { await fb.fs.deleteDoc(fb.fs.doc(fb.db, path)); },
+  del(path) { return background(fb.fs.deleteDoc(fb.fs.doc(fb.db, path))); },
 };
 
 let live = local;  // the real backend
@@ -103,7 +121,11 @@ export async function init() {
     import(`${base}/firebase-auth.js`),
   ]);
   const app = appMod.initializeApp(CONFIG.firebase);
-  fb = { fs, au, db: fs.getFirestore(app), auth: au.getAuth(app) };
+  // Keep an offline copy on the phone so the app opens instantly with the last data, then syncs.
+  let firestore;
+  try { firestore = fs.initializeFirestore(app, { localCache: fs.persistentLocalCache({ tabManager: fs.persistentMultipleTabManager() }) }); }
+  catch (err) { console.warn('Offline copy unavailable', err); firestore = fs.getFirestore(app); }
+  fb = { fs, au, db: firestore, auth: au.getAuth(app) };
   live = db = remote;
   await new Promise(resolve => {
     const off = au.onAuthStateChanged(fb.auth, async u => { off(); await loadRole(u); resolve(); });

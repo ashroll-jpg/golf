@@ -1,9 +1,9 @@
-import * as store from './store.js?v=29';
-import { CONFIG } from './config.js?v=29';
+import * as store from './store.js?v=30';
+import { CONFIG } from './config.js?v=30';
 import {
   STAGES, PHASES, REGIONS, ROUND1, ROUND1_QUESTIONS, RSVP_QUESTIONS, DEFAULT_LOCATIONS, defaultDateWindows,
   TIERS, TIER_ORDER, tierOf, isVoter, FAKE_TAKES,
-} from './survey.js?v=29';
+} from './survey.js?v=30';
 
 const main = document.getElementById('main');
 const S = { trip: null, players: [], me: localStorage.getItem('golf.me') };
@@ -79,12 +79,16 @@ function countdown(iso) {
 const fmtDate = iso => iso ? new Date(iso).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
 setInterval(() => $$('[data-deadline]').forEach(el => { el.textContent = countdown(el.dataset.deadline); }), 30000);
 
-const photoOf = p => p?.photoUrl || ((CONFIG.playerPhotos || []).includes(p?.id) ? `img/players/${p.id}.jpg` : '');
+const hasPortrait = p => (CONFIG.playerPhotos || []).includes(p?.id);
+const photoOf = p => p?.photoUrl || (hasPortrait(p) ? `img/players/${p.id}.jpg` : '');
+// Small circles use a 160px square thumbnail instead of the full portrait.
+const thumbOf = p => p?.photoUrl || (hasPortrait(p) ? `img/players/thumb/${p.id}.jpg` : '');
 function avatar(p, cls = '') {
   if (!p) return '';
   const initials = (p.display || '?').slice(0, 2).toUpperCase();
   const hue = [...(p.id || '')].reduce((a, c) => a + c.charCodeAt(0), 0) % 360;
-  const img = photoOf(p) ? `<img src="${esc(photoOf(p))}" alt="" loading="lazy" decoding="async" onerror="this.remove()">` : '';
+  const src = cls === 'card' ? photoOf(p) : thumbOf(p);
+  const img = src ? `<img src="${esc(src)}" alt="" loading="lazy" decoding="async" onerror="this.remove()">` : '';
   return `<span class="av ${cls}" style="--h:${hue}"><span>${esc(initials)}</span>${img}</span>`;
 }
 
@@ -960,7 +964,7 @@ async function renderEdits() {
 // ================================================================ router
 const routes = { '': viewHome, roster: viewRoster, survey: viewSurvey, results: viewResults, trip: viewTrip, admin: viewAdmin };
 
-async function route() {
+async function route(opts = {}) {
   const name = location.hash.replace(/^#\/?/, '').split('?')[0];
   // Only show the loading bar if a screen takes a noticeable moment.
   const busy = setTimeout(() => document.body.classList.add('busy'), 150);
@@ -982,9 +986,13 @@ async function route() {
   }
   clearTimeout(busy); document.body.classList.remove('busy');
   document.body.classList.toggle('sandbox', C.mode === 'demo');
-  window.scrollTo(0, 0);
+  if (!opts.keepScroll) window.scrollTo(0, 0);
   // Warm up the other tabs' data in the background so switching is instant.
-  if (!store.inSandbox()) for (const r of [1, 2]) store.getResponses(r).catch(() => {});
+  if (!store.inSandbox()) {
+    for (const r of [1, 2]) store.getResponses(r).catch(() => {});
+    if (C.crew) { store.listBudgets().catch(() => {}); store.getBudgetSummary().catch(() => {}); }
+    if (C.realCap) store.listEdits().catch(() => {});
+  }
 }
 
 // App feel: no pinch or double-tap zoom.
@@ -992,6 +1000,20 @@ document.addEventListener('gesturestart', e => e.preventDefault());
 document.addEventListener('dblclick', e => e.preventDefault(), { passive: false });
 
 window.addEventListener('hashchange', route);
+
+// When data changes in the background, redraw screens that only show data. Screens with forms
+// (survey, Office) are left alone so nobody loses what they're typing.
+let redraw = 0;
+store.onRemoteChange?.(() => {
+  clearTimeout(redraw);
+  redraw = setTimeout(() => {
+    const name = location.hash.replace(/^#\/?/, '').split('?')[0];
+    if (['', 'roster', 'results', 'trip'].includes(name) && !document.querySelector('.sheet-wrap, .tcard.flipped')) {
+      const y = window.scrollY; route({ keepScroll: true }).then(() => window.scrollTo(0, y));
+    }
+  }, 300);
+});
+store.onWriteError?.(err => toast(/permission/i.test(err?.code || err?.message || '') ? 'That save was refused. Reload and try again.' : 'Couldn\'t save. Check your connection and try again.'));
 (async () => {
   try { await store.init(); } catch (err) { console.error(err); toast('Could not connect to the database'); }
   document.body.classList.toggle('localmode', store.mode === 'local');
