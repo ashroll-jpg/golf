@@ -1,9 +1,9 @@
-import * as store from './store.js?v=26';
-import { CONFIG } from './config.js?v=26';
+import * as store from './store.js?v=27';
+import { CONFIG } from './config.js?v=27';
 import {
   STAGES, PHASES, REGIONS, ROUND1, ROUND1_QUESTIONS, RSVP_QUESTIONS, DEFAULT_LOCATIONS, defaultDateWindows,
   TIERS, TIER_ORDER, tierOf, isVoter, FAKE_TAKES,
-} from './survey.js?v=26';
+} from './survey.js?v=27';
 
 const main = document.getElementById('main');
 const S = { trip: null, players: [], me: localStorage.getItem('golf.me') };
@@ -61,9 +61,9 @@ function sheet(html, bind) {
   wrap.className = 'sheet-wrap';
   wrap.innerHTML = `<div class="sheet" role="dialog"><div class="grabber"></div>${html}</div>`;
   document.body.appendChild(wrap);
-  document.body.classList.add('locked');
+  document.body.classList.add('sheet-open');
   requestAnimationFrame(() => wrap.classList.add('open'));
-  const close = () => { wrap.classList.remove('open'); document.body.classList.remove('locked'); setTimeout(() => wrap.remove(), 250); };
+  const close = () => { wrap.classList.remove('open'); document.body.classList.remove('sheet-open'); setTimeout(() => wrap.remove(), 250); };
   wrap.addEventListener('click', e => { if (e.target === wrap || e.target.closest('[data-close]')) close(); });
   bind?.(wrap, close);
   return close;
